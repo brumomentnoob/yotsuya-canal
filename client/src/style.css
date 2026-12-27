@@ -61,3 +61,6 @@ kbd { font: 600 14px/1 var(--mincho); border: 1px solid #d9cfb880; border-radius
 #fail { display: grid; gap: 12px; } #fail ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: #c9c7ba; } #failUrl { color: var(--flame); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; } #failDetail { color: var(--dim); font-size: 14px; overflow-wrap: anywhere; } #fail nav .primary { background: var(--paper); }
 #her { position: absolute; left: 50%; top: calc(31% + var(--t)); transform: translateX(-50%); width: min(84vw, 520px); text-align: center; font-size: 23px; line-height: 1.4; color: #cfe3ea; opacity: 0; transition: opacity .5s; text-wrap: balance; } #her.on { opacity: .95; } @media (max-height: 480px) { #her { top: calc(34% + var(--t)); font-size: 18px; width: min(50vw, 420px); } }
 #herEn { font-size: 16px; font-style: italic; color: #a9bcc4; }
+
+#site { font-size: 16px; } a { color: var(--flame); } .more { display: flex; justify-content: space-between; align-items: center; gap: 14px; } .more button { background: none; } .more a { padding: 12px 0; font-size: 15px; }
+@media (max-height: 480px) { #entry { grid-template-columns: 1fr 1fr; } #entry > .name, #entry > #note, #entry > #site, #entry > #online { grid-column: 1 / -1; } }

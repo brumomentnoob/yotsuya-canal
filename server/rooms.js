@@ -4,11 +4,13 @@ import { Sim } from '../shared/sim.js';
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 4, HZ = 20, MAX_ROOMS = 150;
 const clean = s => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14) || 'Traveller';
 
+const STRANGERS = ['Lamplighter', 'Ferryman', 'Pilgrim', 'Night watch'], IDLE = 75; // seconds a stranger may stand still
+
 export function attachRooms(io) {
   const rooms = new Map();
   const newCode = () => { let c; do c = Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join(''); while (rooms.has(c)); return c; };
   const lobby = r => io.to(r.code).emit('lobby', {
-    code: r.code, host: r.host, playing: !!r.sim,
+    code: r.code, open: !!r.open, host: r.host, playing: !!r.sim,
     players: [...r.members].map(([id, m]) => ({ id, name: m.name, slot: m.slot, voice: m.voice })),
   });
   const flush = r => {
@@ -23,6 +25,7 @@ export function attachRooms(io) {
     r.loop = setInterval(() => {
       const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
       r.sim.tick(dt); flush(r);
+      if (r.open) for (const [id, m] of [...r.members]) if (r.sim.players.get(id)?.state !== 'up') m.seen = now; else if (now - m.seen > IDLE * 1000) { io.to(id).emit('idle'); m.leave(); if (!r.members.size) return; } // nobody is held up by an empty chair
       io.to(r.code).volatile.emit('s', r.sim.snapshot());
       if (r.sim.phase !== 'play') { io.to(r.code).emit('s', r.sim.snapshot()); clearInterval(r.loop); r.loop = null; }
     }, 1000 / HZ);
@@ -36,9 +39,10 @@ export function attachRooms(io) {
     });
     const enter = (r, name) => {
       const taken = [...r.members.values()].map(m => m.slot), slot = [0, 1, 2, 3].find(s => !taken.includes(s));
-      r.members.set(socket.id, { name: clean(name), slot, voice: false });
+      name = r.open ? STRANGERS[slot] : clean(name); // strangers see no typed names
+      r.members.set(socket.id, { name, slot, voice: false, seen: performance.now(), leave });
       room = r; socket.join(r.code);
-      if (r.sim?.phase === 'play') { r.sim.addPlayer(socket.id, clean(name), slot); }
+      if (r.sim?.phase === 'play') { r.sim.addPlayer(socket.id, name, slot); }
       lobby(r);
       return { ok: true, code: r.code, id: socket.id, playing: r.sim?.phase === 'play' ? r.sim.snapshot() : null };
     };
@@ -63,13 +67,18 @@ export function attachRooms(io) {
       if (r.members.size >= MAX) return ack({ ok: false, error: 'That room already holds four.' });
       leave(); ack(enter(r, m.name));
     });
+    on('quick', (m, ack) => { // fall in with whoever is already out there, or start walking and let others find you
+      leave(); let r = [...rooms.values()].filter(q => q.open && q.members.size < MAX && q.sim?.phase === 'play').sort((a, b) => b.members.size - a.members.size)[0]; if (r) return ack(enter(r));
+      if (rooms.size >= MAX_ROOMS) return ack({ ok: false, error: 'Every room is taken. Try again in a few minutes.' }); const code = newCode(); r = { code, open: true, host: socket.id, members: new Map(), sim: null, loop: null }; rooms.set(code, r); const a = enter(r); begin(r); ack({ ...a, playing: r.sim.snapshot() });
+    });
+    on('count', (_, ack) => ack({ ok: true, n: [...rooms.values()].reduce((n, r) => n + r.members.size, 0) }));
     on('start', () => { if (room && room.host === socket.id && room.sim?.phase !== 'play') { begin(room); lobby(room); } });
     on('leave', leave);
-    on('in', m => { if (room?.sim?.phase === 'play') room.sim.input(socket.id, m); });
+    on('in', m => { if (room?.sim?.phase !== 'play') return; const me = room.members.get(socket.id), k = `${m.x},${m.z},${m.yaw}`; if (me && me.k !== k) { me.k = k; me.seen = performance.now(); } room.sim.input(socket.id, m); });
     on('act', m => { if (room?.sim?.phase === 'play') { room.sim.act(socket.id, m.type, m.arg); flush(room); } });
     // WebRTC voice: the server only passes notes between people in the same room
-    on('voice', m => { const me = room?.members.get(socket.id); if (me) { me.voice = !!m.on; lobby(room); } });
-    on('sig', m => { if (room?.members.has(m.to)) io.to(m.to).emit('sig', { from: socket.id, data: m.data }); });
+    on('voice', m => { if (room?.open) return; const me = room?.members.get(socket.id); if (me) { me.voice = !!m.on; lobby(room); } });
+    on('sig', m => { if (!room?.open && room?.members.has(m.to)) io.to(m.to).emit('sig', { from: socket.id, data: m.data }); });
     socket.on('disconnect', leave);
   });
   return rooms;
