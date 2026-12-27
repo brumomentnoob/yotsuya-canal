@@ -1,6 +1,6 @@
 # Yotsuya Canal
 
-A first-person co-op kaidan for 1 to 4 players, on PC and phone browsers. Everything you see and hear is generated in code: no image, model or sound files.
+A first-person co-op kaidan for 1 to 4 players, on PC and phone browsers. Everything you see is generated in code, with no image or model files. The sounds are synthesised too, except the ghost's spoken lines.
 
 ## Run it
 
@@ -80,6 +80,10 @@ Voice connects players directly, using only a public STUN server, so it may fail
 - Burning an ofuda drives her off for 15 seconds, but a replacement appears elsewhere. Ofuda already set on the gate are safe.
 - A fallen friend has 55 seconds. Hold E beside them.
 - Alone, an ofuda you carry burns by itself to save you.
+
+## Her voice
+
+She mutters as she wanders, calls to you when she appears, and answers what you do. The voice comes from where she stands, so it tells you which way not to go. Subtitles can be turned off in Settings. The words and timings are in `shared/voice.js`, the recording in `client/src/voice/her.mp3`. It was made with the open Kokoro speech model (Apache 2.0 licence); no real person was recorded for this game.
 
 ## Graphics
 

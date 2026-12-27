@@ -8,6 +8,7 @@ import { Post } from './post.js';
 import { Sound } from './audio.js';
 import { Input, isTouch } from './input.js';
 import { LocalSession, RemoteSession, Voice } from './net.js';
+import { LINES } from '../../shared/voice.js';
 import { RULES } from '../../shared/sim.js';
 import { floorY, resolve, tileAt, ofudaPose, SEALS_NEEDED, GATE_X, GATE_Z, DOORS, lineOfSight } from '../../shared/map.js';
 
@@ -15,7 +16,7 @@ const $ = id => document.getElementById(id), clamp = THREE.MathUtils.clamp, lerp
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const COLORS = ['#7f9fd6', '#d67f6e', '#93b87a', '#b896c9'];
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('yc.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('yc.' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
-const opt = { q: store.get('q', 'auto'), look: store.get('look', 1), vol: store.get('vol', .9), bright: store.get('bright', 1), calm: store.get('calm', matchMedia('(prefers-reduced-motion: reduce)').matches) };
+const opt = { q: store.get('q', 'auto'), look: store.get('look', 1), vol: store.get('vol', .9), subs: store.get('subs', true), bright: store.get('bright', 1), calm: store.get('calm', matchMedia('(prefers-reduced-motion: reduce)').matches) };
 /** What each graphics level pays for. lampEvery: frames between lantern-shadow redraws (0 = no lantern shadow). */
 const TIERS = {
   high: { pr: 1.5, msaa: 4, vol: .5, steps: 16, lamp: 1024, lampEvery: 2, pool: 4, mist: 4, parts: 1, bounce: true },
@@ -97,7 +98,7 @@ const handlers = {
 function startPlay(s) {
   const p = s.p.find(q => q.id === net.id); Object.assign(me, { x: p.x, z: p.z, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, stamina: 1, winded: false, lantern: true, dread: 0, state: 'up', fall: 0, speed: 0 });
   for (const id of [...mates.keys()]) dropMate(id); for (const id of [...ofuda.keys()]) { scene.remove(ofuda.get(id)); ofuda.delete(id); }
-  buf = []; snap = null; scare = 0; beto = null; fx.dread = fx.flash = fx.trail = 0; fx.eye = 0; world.gate.children.forEach(g => { g.rotation.y = 0; }); world.doors.forEach(d => { d.open = d.want = 0; }); ghost.root.visible = false; endT = 0; marks = []; $('marks').textContent = '';
+  her = null; $('her').classList.remove('on'); buf = []; snap = null; scare = 0; beto = null; fx.dread = fx.flash = fx.trail = 0; fx.eye = 0; world.gate.children.forEach(g => { g.rotation.y = 0; }); world.doors.forEach(d => { d.open = d.want = 0; }); ghost.root.visible = false; endT = 0; marks = []; $('marks').textContent = '';
   hands.root.visible = true; onSnap(s); mode = 'play'; show(null); $('hud').hidden = false; document.body.classList.add('play'); touchUI(input.touch); input.setActive(true); sound.start(); sound.bell(.5); store.set('name', $('name').value);
   say('Five ofuda are pasted somewhere in these alleys. Bring them to the torii in the north.', 7);
 }
@@ -113,6 +114,10 @@ const place = id => { const m = mates.get(id); return id === net.id || !m ? null
 function onEvent(e) {
   const mine = e.id === net.id, who = nameOf(e.id), at = e.x === undefined ? null : { x: e.x, y: 1.3, z: e.z };
   switch (e.type) {
+    case 'voice': { // spoken aloud near her, or straight into the ear of whoever touched her things
+      const inside = ['mind', 'seal', 'gate', 'first'].includes(e.kind); if (e.kind === 'mind' && !mine) break; const d = Math.hypot(e.x - me.x, e.z - me.z); if (!inside && d > 26) break;
+      sound.speak(e.i, inside || (e.kind === 'caught' && mine) ? null : at, e.wait); if (opt.subs && (inside || d < 20)) her = { i: e.i, wait: e.wait + .35, t: LINES[e.i][3] + .3 }; break;
+    }
     case 'correct': me.x = e.x; me.z = e.z; break;
     case 'tell': say(e.msg); break;
     case 'pickup': sound.paper(mine ? null : at); say(`${mine ? 'You take' : who + ' takes'} an ofuda.`); break;
@@ -137,7 +142,7 @@ function onEvent(e) {
     case 'won': case 'lost': endT = e.type === 'won' ? 2 : 3.4; endGame(e); break;
   }
 }
-let ending = null; function endGame(e) { ending = e; }
+let her = null, ending = null; function endGame(e) { ending = e; }
 function showEnd() {
   const w = ending.type === 'won'; mode = 'end'; input.setActive(false); document.body.classList.remove('play'); $('hud').hidden = true; $('touch').hidden = true; document.body.classList.add('over');
   $('endTitle').textContent = w ? 'You reach the morning side' : 'The canal keeps you'; $('endText').textContent = w ? (net.solo ? 'Behind you the gate closes on its own. Nobody in the quarter remembers seeing you.' : `${ending.saved} of ${ending.of} walked out through the torii.`) : 'At dawn they find a paper lantern floating under the bridge, still lit.';
@@ -169,7 +174,7 @@ function ui() {
   $('begin').onclick = () => { sound.start(); net.start(); }; $('leave').onclick = $('home').onclick = toTitle; $('quit').onclick = toTitle; $('again').onclick = () => { document.body.classList.remove('over'); net.solo ? net.begin(handlers) : net.start(); };
   $('resume').onclick = () => { mode = 'play'; document.body.classList.remove('over'); show(null); $('hud').hidden = false; touchUI(input.touch); input.setActive(true); }; $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('link').textContent); $('copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('link')); $('copy').textContent = 'Selected, now copy'; } setTimeout(() => { $('copy').textContent = 'Copy link'; }, 1800); };
   document.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => { const k = back; show(b.dataset.open); back = k; }; }); document.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => show(back); });
-  const bind = (id, k, get, after) => { const e = $(id); e.type === 'checkbox' ? e.checked = opt[k] : e.value = opt[k]; e.oninput = e.onchange = () => { opt[k] = get(e); store.set(k, opt[k]); after?.(); }; }; bind('sQ', 'q', e => e.value, () => { resScale = 1; if (opt.q === 'auto') { store.set('auto2', null); store.set('res2', 1); auto = isTouch() ? 'mobile' : 'medium'; } applyQuality(); }); bind('sLook', 'look', e => +e.value, () => { input.sens = opt.look; }); bind('sVol', 'vol', e => +e.value, () => { sound.vol = opt.vol; if (sound.out) sound.out.gain.value = opt.vol; }); bind('sBright', 'bright', e => +e.value, resize); bind('sCalm', 'calm', e => e.checked);
+  const bind = (id, k, get, after) => { const e = $(id); e.type === 'checkbox' ? e.checked = opt[k] : e.value = opt[k]; e.oninput = e.onchange = () => { opt[k] = get(e); store.set(k, opt[k]); after?.(); }; }; bind('sQ', 'q', e => e.value, () => { resScale = 1; if (opt.q === 'auto') { store.set('auto2', null); store.set('res2', 1); auto = isTouch() ? 'mobile' : 'medium'; } applyQuality(); }); bind('sLook', 'look', e => +e.value, () => { input.sens = opt.look; }); bind('sVol', 'vol', e => +e.value, () => { sound.vol = opt.vol; if (sound.out) sound.out.gain.value = opt.vol; }); bind('sBright', 'bright', e => +e.value, resize); bind('sSubs', 'subs', e => e.checked); bind('sCalm', 'calm', e => e.checked);
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') pause(); });
 }
 function hud() {
@@ -254,6 +259,7 @@ function step(dt, now) {
 }
 const put = (e, v) => { if (e.textContent !== v) e.textContent = v; };
 function drawHud(dt) {
+  if (her) { if (her.wait > 0) { her.wait -= dt; if (her.wait <= 0) { $('her').textContent = `\u201c${LINES[her.i][1]}\u201d`; $('her').classList.add('on'); } } else if ((her.t -= dt) <= 0) { $('her').classList.remove('on'); her = null; } }
   if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on'); const c = context(), p = $('prompt'); p.hidden = !c; if (c) { put($('ptext'), c.t); $('pkey').hidden = !!c.idle; $('pbar').style.width = (c.p || 0) * 100 + '%'; } put($('bUse'), c?.b || 'Use'); $('bUse').classList.toggle('hot', !!c && !c.idle); $('bBurn').hidden = !snap.held; $('bLamp').classList.toggle('hot', me.lantern);
   $('stamina').style.opacity = me.stamina < .99 ? .8 : 0; const st = $('stamina').firstElementChild; st.style.width = me.stamina * 100 + '%'; st.style.background = me.winded ? '#c4573f' : ''; const h = 8 + 52 * (1 - fx.dread), [b, f] = $('candle').children; b.style.height = h + 'px'; f.style.bottom = h - 2 + 'px'; f.style.transform = `scale(${1 + Math.sin(time * 13) * .07},${1 + Math.sin(time * 9) * .1}) rotate(${Math.sin(time * 7) * (3 + fx.dread * 16)}deg)`;
   for (const m of marks) { m.t -= dt; const q = m.mine ? null : mates.get(m.id); if (m.mine) { m.el.style.left = '50%'; m.el.style.top = '78%'; } else { V.set(q?.x ?? m.x, 2.05, q?.z ?? m.z).project(cam); let x = V.x, y = V.y; if (V.z > 1) { x = -Math.sign(x) * .9; y = -.1; } m.el.style.left = clamp((x * .5 + .5) * 100, 9, 91) + '%'; m.el.style.top = clamp((.5 - y * .5) * 100, 14, 80) + '%'; } m.el.style.opacity = Math.min(1, m.t); if (m.t <= 0) m.el.remove(); } marks = marks.filter(m => m.t > 0);

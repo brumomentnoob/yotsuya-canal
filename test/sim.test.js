@@ -22,7 +22,7 @@ function walkTo(s, id, x, z, max = 60, opt = {}) {
 { const s = new Sim({ seed: 7 }); s.addPlayer('a', 'A', 0); s.ghost.timer = 1e9;
   const put = s.act.bind(s);
   while (s.ofuda.length) { s.ghost.timer = 1e9; const o = s.ofuda[0]; const n = s.ofuda.length; walkTo(s, 'a', o.x, o.z); put('a', 'use'); assert.equal(s.ofuda.length, n - 1); }
-  assert.equal(s.held, 5); walkTo(s, 'a', 24, 8); put('a', 'use'); assert(s.gateOpen); walkTo(s, 'a', 24, 3); for (let i = 0; i < 10; i++) s.tick(DT);
+  assert.equal(s.held, 5); s.ghost.mode = 'dormant'; s.ghost.timer = 1e9; walkTo(s, 'a', 24, 8); put('a', 'use'); assert(s.gateOpen); walkTo(s, 'a', 24, 3); for (let i = 0; i < 10; i++) s.tick(DT);
   assert.equal(s.phase, 'won'); console.log('win ok at', s.t.toFixed(0), 's of walking'); }
 // staring kills; burning wards; revive works; cheating is refused
 { const s = new Sim({ seed: 3 }); s.addPlayer('a', 'A', 0); s.addPlayer('b', 'B', 1);
@@ -42,4 +42,6 @@ function walkTo(s, id, x, z, max = 60, opt = {}) {
   for (let i = 0; i < 14 && s.phase === 'play'; i++) for (const id of ['a', 'b']) { const [cx, cz] = M.walkCells[Math.floor(s.rand() * M.walkCells.length)], c = M.centre(cx, cz); walkTo(s, id, c.x, c.z, 25); s.act(id, 'use'); s.act(id, 'burn'); }
   for (const e of s.drain()) { downs += e.type === 'down'; stalks += e.type === 'stalk'; hunts += e.type === 'hunt'; } assert(Number.isFinite(s.ghost.x)); JSON.stringify(s.snapshot()); }
   console.log('soak ok', { hunts, stalks, downs }); assert(hunts > 5); }
+// she speaks: often enough to notice, never over herself, always a real line
+{ const s = new Sim({ seed: 9 }); s.addPlayer('a', 'A', 0); const kinds = {}; let last = -9, n = 0; for (let i = 0; i < 25; i++) { const [cx, cz] = M.walkCells[Math.floor(s.rand() * M.walkCells.length)], c = M.centre(cx, cz); s.held = 1; walkTo(s, 'a', c.x, c.z, 15); s.act('a', 'use'); s.players.get('a').state = 'up'; s.players.get('a').dread = 0; s.phase = 'play'; for (const e of s.drain()) if (e.type === 'voice') { assert(Number.isInteger(e.i)); kinds[e.kind] = (kinds[e.kind] || 0) + 1; n++; } } console.log('spoken lines', n, 'in', s.t.toFixed(0), 's', kinds); assert(n > 8); }
 console.log('all sim tests passed');

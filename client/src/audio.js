@@ -1,5 +1,7 @@
 // Everything you hear is synthesised: wind, water, clogs, a heart, a temple bell, and her.
 import { tileAt, isRoom } from '../../shared/map.js';
+import { LINES } from '../../shared/voice.js';
+import herUrl from './voice/her.mp3?url';
 const R = Math.random;
 export class Sound {
   constructor() { this.ctx = null; this.vol = 1; this.ghost = null; this.beat = 0; this.next = { drip: 0, bell: 20, creak: 9, shami: 30 }; this.voices = new Map(); }
@@ -16,7 +18,7 @@ export class Sound {
     for (const [f, a, target] of [[.07, 170, this.wind.f.frequency], [.11, 210, this.howl.f.frequency], [.05, .14, this.wind.g.gain], [.09, .025, this.howl.g.gain]]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.value = a; o.connect(g).connect(target); o.start(t); }
     // drone that swells with dread
     this.drone = c.createGain(); this.drone.gain.value = 0; const lp = c.createBiquadFilter(); lp.frequency.value = 210; this.drone.connect(lp).connect(this.out); for (const f of [41, 43.6, 61.7, 87.1]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(this.drone); o.start(t); }
-    this.makeGhost();
+    this.makeGhost(); this.loadVoice();
   }
   bed(buf, type, f, Q, g) { const c = this.ctx, s = c.createBufferSource(), fl = c.createBiquadFilter(), ga = c.createGain(); s.buffer = buf; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = Q; ga.gain.value = g; s.connect(fl).connect(ga).connect(this.out); s.start(0, R()); return { f: fl, g: ga }; }
   panner(x, y, z, ref = 1.6, roll = 1.25) { const p = this.ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; this.place(p, x, y, z); return p; }
@@ -45,6 +47,14 @@ export class Sound {
   pluck(f, g = .25, when = 0) { const c = this.ctx, n = Math.round(c.sampleRate / f), len = c.sampleRate * 1.8 | 0, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = R() * 2 - 1; for (let i = n + 1; i < len; i++) d[i] = (d[i - n] + d[i - n - 1]) * .497; const s = c.createBufferSource(); s.buffer = buf; const a = R() * 6.28, b = this.bus({ x: this.lx + Math.cos(a) * 9, y: 3, z: this.lz + Math.sin(a) * 9 }, g * 5, 1.4); s.connect(b); s.start(c.currentTime + when); }
   gateOpen() { this.bell(.8); this.clap(null, 10, .5); if (this.ctx) { const t = this.ctx.currentTime, b = this.bus(null, .7, .6); this.noise(b, t + .3, 3, .5, { f: 140, Q: 2, to: 90, atk: .4 }); } }
 
+  async loadVoice() { // recorded lines in one file; the solo build carries it inside the page
+    try { const bytes = herUrl.startsWith('data:') ? Uint8Array.from(atob(herUrl.split(',')[1]), c => c.charCodeAt(0)).buffer : await (await fetch(herUrl)).arrayBuffer(); this.words = await new Promise((ok, no) => this.ctx.decodeAudioData(bytes, ok, no)); } catch (e) { console.warn('her voice did not load', e); }
+  }
+  /** Her line i. at = where she stands; null = inside your head. A new line cuts off the old one. */
+  speak(i, at, wait = 0) {
+    const c = this.ctx; if (!c || !this.words) return; const [, , from, len] = LINES[i], t = c.currentTime + wait, s = c.createBufferSource(), g = c.createGain(), w = c.createGain(); s.buffer = this.words; g.gain.value = at ? 2.1 : .8; w.gain.value = at ? .5 : .35; s.connect(g); let o = g, p = null; if (at) { p = this.panner(at.x, 1.5, at.z, 2.8, 1.05); g.connect(p); o = p; } o.connect(this.out); o.connect(w).connect(this.rev);
+    const old = this.mouth; if (old && old.end > t) { old.g.gain.setTargetAtTime(0, t, .06); old.s.stop(t + .4); } s.start(t, from, len); this.mouth = { s, g, p, end: t + len }; this.next.creak = Math.max(this.next.creak, wait + len + .4);
+  }
   makeGhost() { // breath, whisper and the slow creak in her throat, all from where she stands
     const c = this.ctx, p = this.panner(0, 1.4, 0, 1.3, 1.5), g = c.createGain(); g.gain.value = 0; g.connect(p); p.connect(this.out); const w = c.createGain(); w.gain.value = .5; p.connect(w).connect(this.rev);
     const s = c.createBufferSource(); s.buffer = this.white; s.loop = true; const f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), bg = c.createGain(); f1.type = f2.type = 'bandpass'; f1.frequency.value = 900; f2.frequency.value = 2300; f1.Q.value = 5; f2.Q.value = 7; bg.gain.value = .5; s.connect(f1).connect(bg); s.connect(f2).connect(bg); bg.connect(g); s.start(); const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = .31; lg.gain.value = .42; lfo.connect(lg).connect(bg.gain); lfo.start(); const l2 = c.createOscillator(), l2g = c.createGain(); l2.frequency.value = 4.7; l2g.gain.value = 420; l2.connect(l2g).connect(f1.frequency); l2.start();
@@ -56,7 +66,7 @@ export class Sound {
     const c = this.ctx; if (!c || c.state !== 'running') return; const t = c.currentTime, L = c.listener, fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw); this.lx = s.x; this.lz = s.z;
     if (L.positionX) { L.positionX.value = s.x; L.positionY.value = s.y; L.positionZ.value = s.z; L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; } else { L.setPosition(s.x, s.y, s.z); L.setOrientation(fx, 0, fz, 0, 1, 0); }
     const ease = (p, v, k = .4) => p.setTargetAtTime(v, t, k), d = s.dread; ease(this.canal.g.gain, .05 + s.nearCanal * .3); ease(this.rain.g.gain, s.indoor ? .004 : .016); ease(this.rainLow.g.gain, s.indoor ? .2 : .1); ease(this.drone.gain, d * d * .055 + (s.ghost?.mode === 'hunt' ? .022 : 0), .8);
-    const G = this.ghost; if (s.ghost) { this.place(G.p, s.ghost.x, 1.4, s.ghost.z); const dist = Math.hypot(s.ghost.x - s.x, s.ghost.z - s.z); ease(G.g.gain, dist < 16 ? (s.ghost.mode === 'hunt' ? .5 : .3) : 0); if ((this.next.creak -= dt) < 0) { this.next.creak = s.ghost.mode === 'hunt' ? 1.6 + R() * 1.6 : 5 + R() * 7; if (dist < 18) this.croak({ x: s.ghost.x, y: 1.5, z: s.ghost.z }, 8 + R() * 18 | 0); } } else ease(G.g.gain, 0, .1);
+    const G = this.ghost; if (this.mouth?.p && s.ghost && t < this.mouth.end) this.place(this.mouth.p, s.ghost.x, 1.5, s.ghost.z); if (s.ghost) { this.place(G.p, s.ghost.x, 1.4, s.ghost.z); const dist = Math.hypot(s.ghost.x - s.x, s.ghost.z - s.z); ease(G.g.gain, dist < 16 ? (s.ghost.mode === 'hunt' ? .5 : .3) : 0); if ((this.next.creak -= dt) < 0) { this.next.creak = s.ghost.mode === 'hunt' ? 1.6 + R() * 1.6 : 5 + R() * 7; if (dist < 18) this.croak({ x: s.ghost.x, y: 1.5, z: s.ghost.z }, 8 + R() * 18 | 0); } } else ease(G.g.gain, 0, .1);
     if ((this.next.drip -= dt) < 0) { this.next.drip = .25 + R() * 1.6; const a = R() * 6.28, r = 2 + R() * 6, b = this.bus({ x: s.x + Math.cos(a) * r, y: .2, z: s.z + Math.sin(a) * r }, .35, .9), f = 650 + R() * 1100; this.tone(b, f, t, .07, .3, { to: f * 1.7 }); }
     if ((this.next.bell -= dt) < 0) { this.next.bell = 65 + R() * 50; this.bell(.22, { x: s.x + 14, y: 8, z: s.z - 26 }); }
     if ((this.next.shami -= dt) < 0) { this.next.shami = 24 + R() * 40; const sc = [146.8, 155.6, 196, 220, 233.1], n = 2 + (R() * 3 | 0); for (let i = 0; i < n; i++) this.pluck(sc[R() * 5 | 0], .09, i * (.45 + R() * .5)); }
