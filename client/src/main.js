@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { makeTextures } from './textures.js';
 import { makeMaterials, U } from './materials.js';
 import { buildWorld } from './world.js';
-import { makeOnryo, makeAvatar, makeHands } from './actors.js';
+import { makeOnryo, makeAvatar, makeHands, makeLens } from './actors.js';
 import { makeSky, makeMist, makeWisps, makeParticles, FOG, MOON_DIR, L, LIGHTS, WAKE } from './fx.js';
 import { Post } from './post.js';
 import { Sound } from './audio.js';
 import { Scares } from './scares.js';
+import { Kill, Dropped, clearLens, brush } from './kill.js';
+import { makeChochin, setFlame } from './lantern.js';
 import { Input, isTouch } from './input.js';
 import { LocalSession, RemoteSession, Voice } from './net.js';
 import { LINES } from '../../shared/voice.js';
@@ -36,6 +38,7 @@ const me = { x: 24, z: 33, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, stamina: 1, win
 const fx = { dread: 0, near: 0, glitch: 0, blur: 1, trail: 0, flash: 0, eye: 1 };
 let mode = 'boot', snap = null, buf = [], shake = 0, scare = 0, beto = null, burnAge = 99, time = 0, sendIn = 0, sayT = 0, marks = [], frames = [], spect = 0, endT = 0, glitchT = 0, lastMoonX = 1e9, shadowTick = 0, doorSound = 0;
 
+let cine = null, lensKit = null, myDrop = null, deadT = 0, ownEnd = false; const kills = new Map(), RIMC = new THREE.Color(0xff5a2a), HOMEC = new THREE.Color(0xffb271); // cine: what is being done to you; kills: what you can see being done to others
 const scares = new Scares({ me, sound, calm: () => opt.calm, stand: (x, z) => canStand(tileAt(x, z), false), sees: (x, z) => lineOfSight(me.x, me.z, x, z), water: (x, z) => tileAt(x, z) === '~', face: t => { scare = t; glitchT = .4; shake = opt.calm ? 0 : .8; ghost.strike(); }, kinds: ['rush', 'behind', 'dark', 'canal'], whisper: p => sound.croak({ ...p, y: 1.6 }, 22) });
 
 /** Some devices refuse the first request for 3D (busy GPU, low memory, power saving). Ask again, more gently. */
@@ -68,12 +71,12 @@ async function boot() {
   mist = makeMist(scene, 5); makeWisps(scene, [...DOORS.map((d, i) => [d.x + d.dx * .8, .2, d.z + d.dz * .8, i * .13]), [24, 0, 9, .2], [17, 0, 58, .5], [5, 0, 15, .7], [31, 0, 33, .9], [43, 0, 37, .33], [24, -.9, 22, .6], [21, -.9, 38, .15], [17, -.9, 47, .8], [24, 0, 5, .42]]);
   parts = makeParticles(scene, [[24, .6, 20], [18, .5, 46], [37, 1.4, 22], [22, .4, 38], [40, 1.3, 40], [6, 1.5, 28], [24, 2, 4]]);
   await step('She is waking'); ghost = makeOnryo(T); scene.add(ghost.root, ghost.R.light); // her light stays in the scene at zero, because adding or removing a light recompiles every shader
-  hands = makeHands(T); cam.add(hands.root); hands.root.visible = false;
+  hands = makeHands(T); cam.add(hands.root); hands.root.visible = false; lensKit = makeLens(ghost); cam.add(lensKit.root); myDrop = makeDrop();
   post = new Post(renderer); applyQuality(); resize(); addEventListener('resize', resize); window.visualViewport?.addEventListener('resize', resize);
-  input = new Input(canvas, { use: () => net?.act('use'), burn: () => net?.act('burn'), lamp: toggleLamp, ping: k => net?.act('ping', k), pause: () => mode === 'play' && pause(), talk, mode: touchUI });
+  input = new Input(canvas, { use: () => me.state === 'taken' ? spect++ : net?.act('use'), burn: () => net?.act('burn'), lamp: toggleLamp, ping: k => net?.act('ping', k), pause: () => mode === 'play' && pause(), talk, mode: touchUI });
   input.sens = opt.look; sound.vol = opt.vol; ui(); touchUI(input.touch); $('load').hidden = true; $('entry').hidden = false; document.body.classList.remove('boot'); mode = 'title'; showFigure(); hands.root.visible = true; warmUp(); hands.root.visible = false;
   if (!__STANDALONE__ && document.hidden) lastT = performance.now(); renderer.setAnimationLoop(frame); findServer();
-  if (import.meta.env.DEV || location.search.includes('debug')) window.__yc = { me, fx, scene, cam, lamp, moon, world, ghost, get net() { return net; }, get snap() { return snap; }, get mode() { return mode; }, set: o => { opt.q = o; applyQuality(); }, renderer, frame, frames, post, mates, scares, scareNow: () => { scare = 1.5; } };
+  if (import.meta.env.DEV || location.search.includes('debug')) window.__yc = { me, fx, scene, cam, lamp, moon, world, ghost, get net() { return net; }, get snap() { return snap; }, get mode() { return mode; }, set: o => { opt.q = o; applyQuality(); }, renderer, frame, frames, post, mates, scares, sound, kills, get cine() { return cine; }, get myDrop() { return myDrop; }, scareNow: () => { scare = 1.5; } };
 }
 function applyQuality() {
   const q = tier(), hi = !!q.vol; post.configure(q); mist.set(q.mist); parts.scale(q.parts); U.uFine.value = hi ? 1 : 0; bounceLight.visible = q.bounce;
@@ -85,6 +88,9 @@ function warmUp() {
   const off = [], hid = []; scene.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; off.push(o); } if (!o.visible && !o.isLight) { o.visible = true; hid.push(o); } });
   lamp.shadow.needsUpdate = moon.shadow.needsUpdate = true; lamp.position.set(18, 1.2, 60); lamp.updateMatrixWorld(); post.render(scene, cam, { ...fx, eye: .001 }, .016); for (const o of off) o.frustumCulled = true; for (const o of hid) o.visible = false; post.fresh = true;
 }
+/** Another player means another light, and every material must be rebuilt for it. Do that now, for hidden things too, not when she is an inch from your face. */
+let readyT = 0;
+function getReady() { clearTimeout(readyT); readyT = setTimeout(() => { const hid = []; for (const o of [ghost.root, lensKit.root, hands.root]) o.traverse(q => { if (!q.visible) { q.visible = true; hid.push(q); } }); const D = [myDrop, ...[...mates.values()].map(m => m.drop)].filter(q => !q.o.visible); D.forEach(q => { q.o.visible = true; }); renderer.setRenderTarget(post.rtS); renderer.compile(scene, cam); renderer.setRenderTarget(null); hid.forEach(q => { q.visible = false; }); D.forEach(q => { q.o.visible = false; }); }, 60); }
 function resize() { if (!post) return; const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, tier().pr) * resScale; renderer.setPixelRatio(1); renderer.setSize(Math.round(w * pr), Math.round(h * pr), false); post.size(renderer.domElement.width, renderer.domElement.height); cam.aspect = w / h; cam.fov = w < h ? 80 : 68; cam.updateProjectionMatrix(); parts.px.value = renderer.domElement.height / 1000; const nar = clamp((1.25 - w / h) / .8, 0, 1); hands.root.position.set(-.13 * nar, .03 * nar, -.08 * nar); post.final.uniforms.uExp.value = 1.65 * opt.bright; }
 let settle = 1.5;
 function watchSpeed(dt) { // automatic: shave resolution a little, then drop a level, until it runs at about 50 frames or better
@@ -102,16 +108,16 @@ function startPlay(s) {
   const p = s.p.find(q => q.id === net.id); Object.assign(me, { x: p.x, z: p.z, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, stamina: 1, winded: false, lantern: true, dread: 0, state: 'up', fall: 0, speed: 0 });
   for (const id of [...mates.keys()]) dropMate(id); for (const id of [...ofuda.keys()]) { scene.remove(ofuda.get(id)); ofuda.delete(id); }
   her = null; $('her').classList.remove('on'); buf = []; snap = null; scare = 0; beto = null; fx.dread = fx.flash = fx.trail = 0; fx.eye = 0; world.gate.children.forEach(g => { g.rotation.y = 0; }); world.doors.forEach(d => { d.open = d.want = 0; }); ghost.root.visible = false; endT = 0; marks = []; $('marks').textContent = '';
-  scares.reset(); hands.root.visible = true; onSnap(s); mode = 'play'; show(null); $('hud').hidden = false; document.body.classList.add('play'); touchUI(input.touch); input.setActive(true); sound.start(); sound.bell(.5); store.set('name', $('name').value);
+  scares.reset(); forgetDeaths(); getReady(); hands.root.visible = true; onSnap(s); mode = 'play'; show(null); $('hud').hidden = false; document.body.classList.add('play'); touchUI(input.touch); input.setActive(true); sound.start(); sound.bell(.5); store.set('name', $('name').value);
   say('Five ofuda are pasted somewhere in these alleys. Bring them to the torii in the north.', 7);
 }
 function onSnap(s) {
-  s.at = performance.now(); buf.push(s); if (buf.length > 12) buf.shift(); snap = s; const my = s.p.find(p => p.id === net.id); if (my) { if (my.st !== me.state) me.state = my.st; me.target = my.d; me.bleed = my.b; me.rv = my.rv; }
+  s.at = performance.now(); buf.push(s); if (buf.length > 12) buf.shift(); snap = s; const my = s.p.find(p => p.id === net.id); if (my) { if (my.st !== me.state) me.state = my.st; me.target = my.d; me.bleed = my.b; me.rv = my.rv; me.held = my.k; }
   for (const i of s.of) if (!ofuda.has(i)) { const p = ofudaPose(i), o = new THREE.Mesh(world.ogeo, world.omat); o.position.set(p.x, p.y, p.z); o.rotation.set(0, p.ry, (i % 5 - 2) * .05, 'YXZ'); scene.add(o); ofuda.set(i, o); } for (const [i, o] of ofuda) if (!s.of.includes(i)) { scene.remove(o); ofuda.delete(i); }
   for (const p of s.p) if (p.id !== net.id && !mates.has(p.id)) addMate(p); hud();
 }
-function addMate(p) { const a = makeAvatar(T, p.s); a.root.position.set(p.x, 0, p.z); scene.add(a.root); const spot = new THREE.SpotLight(0xffb271, 0, 13, 1.28, .7, 1.7), pt = new THREE.PointLight(0xffb271, 0, 7, 1.9); spot.castShadow = quality() === 'high'; spot.shadow.autoUpdate = false; spot.shadow.mapSize.set(512, 512); spot.shadow.camera.near = .15; spot.shadow.bias = -.003; spot.shadow.normalBias = .03; scene.add(spot, spot.target, pt); mates.set(p.id, { a, spot, pt, name: p.n, slot: p.s, x: p.x, z: p.z, yaw: p.yaw, pitch: 0, step: 0, speed: 0 }); }
-function dropMate(id) { const m = mates.get(id); if (!m) return; scene.remove(m.a.root, m.spot, m.spot.target, m.pt); m.spot.dispose(); mates.delete(id); }
+function addMate(p) { const a = makeAvatar(T, p.s); a.root.position.set(p.x, 0, p.z); scene.add(a.root); const spot = new THREE.SpotLight(0xffb271, 0, 13, 1.28, .7, 1.7), pt = new THREE.PointLight(0xffb271, 0, 7, 1.9); spot.castShadow = quality() === 'high'; spot.shadow.autoUpdate = false; spot.shadow.mapSize.set(512, 512); spot.shadow.camera.near = .15; spot.shadow.bias = -.003; spot.shadow.normalBias = .03; scene.add(spot, spot.target, pt); mates.set(p.id, { a, spot, pt, name: p.n, slot: p.s, x: p.x, z: p.z, yaw: p.yaw, pitch: 0, step: 0, speed: 0, drop: makeDrop() }); getReady(); }
+function dropMate(id) { const m = mates.get(id); if (!m) return; scene.remove(m.a.root, m.spot, m.spot.target, m.pt, m.drop.o); kills.delete(id); m.spot.dispose(); mates.delete(id); getReady(); }
 const nameOf = id => id === net.id ? 'You' : mates.get(id)?.name || 'Someone';
 const place = id => { const m = mates.get(id); return id === net.id || !m ? null : { x: m.x, y: 1.2, z: m.z }; };
 function onEvent(e) {
@@ -126,7 +132,7 @@ function onEvent(e) {
     case 'pickup': if (mine) scares.took(); sound.paper(mine ? null : at); say(`${mine ? 'You take' : who + ' takes'} an ofuda.`); break;
     case 'seal': sound.bell(.45); say(e.seals >= SEALS_NEEDED ? 'The last seal is set.' : `${e.seals} of ${SEALS_NEEDED} seals set on the gate.`); break;
     case 'gate': setTimeout(() => { moon.shadow.needsUpdate = true; }, 3500); sound.gateOpen(); say('The torii is open. Everyone through, together.', 6); break;
-    case 'burn': case 'selfward': burnAge = 0; parts.burn.material.uniforms.uAt.value.set(e.x, floorY(e.x, e.z), e.z); if (Math.hypot(e.x - me.x, e.z - me.z) < 12) fx.flash = opt.calm ? .15 : .55; sound.fire(mine ? null : at); say(e.type === 'burn' ? `${mine ? 'You burn' : who + ' burns'} an ofuda. A new one waits elsewhere.` : 'An ofuda burns itself to ash and she lets go. A new one waits elsewhere.', 5); scare = 0; break;
+    case 'burn': case 'selfward': burnAge = 0; parts.burn.material.uniforms.uCold.value = 0; parts.burn.material.uniforms.uAt.value.set(e.x, floorY(e.x, e.z), e.z); if (Math.hypot(e.x - me.x, e.z - me.z) < 12) fx.flash = opt.calm ? .15 : .55; sound.fire(mine ? null : at); say(e.type === 'burn' ? `${mine ? 'You burn' : who + ' burns'} an ofuda. A new one waits elsewhere.` : 'An ofuda burns itself to ash and she lets go. A new one waits elsewhere.', 5); scare = 0; break;
     case 'banished': glitchT = .5; break;
     case 'vanish': glitchT = .35; break;
     case 'hunt': if (mine) { sound.sting(.8); sound.scream(at, .7); shake = 1; say('She has seen you.', 3); } else sound.scream(at, .6); break;
@@ -137,16 +143,17 @@ function onEvent(e) {
     case 'betoLook': if (mine) { beto = null; sound.sting(.6); glitchT = .6; say('Nobody is there. You should not have looked.'); } break;
     case 'betoPass': if (mine && beto) { beto.pass = 1; say('The footsteps go around you, and on.'); } break;
     case 'betoEnd': if (mine) beto = null; break;
-    case 'down': if (mine) { if (e.why === 'caught') { ghost.strike(); scare = opt.calm ? .8 : 1.5; glitchT = 1; } sound.scream(null, .9); sound.sting(1); me.lantern = false; say(net.solo ? '' : 'You have fallen. Hold on until someone reaches you.', 5); } else { sound.scream(at, .9); say(`${who} has fallen.`, 4); } break;
-    case 'revive': sound.bell(.3); if (mine) { me.lantern = true; } say(mine ? `${nameOf(e.by)} pulls you to your feet.` : e.by === net.id ? `You pull ${who} up.` : `${who} is up again.`); break;
-    case 'taken': say(mine ? 'The canal takes you. You can only watch now.' : `The canal has taken ${who}.`, 5); sound.bell(.6); break;
+    case 'player_downed': case 'player_killed': if (mine) lastWhy = e.why; seized(e); break;
+    case 'revive': if (mine) myDrop.put(); else mates.get(e.id)?.drop.put(); sound.bell(.3); if (mine) { me.lantern = true; } say(mine ? `${nameOf(e.by)} pulls you to your feet.` : e.by === net.id ? `You pull ${who} up.` : `${who} is up again.`); break;
+    case 'taken': if (!mine) { say(e.why === 'bled' ? `Nobody reached ${who} in time.` : `${who} is gone.`, 5); sound.taken(place(e.id), 'oiwa'); } else if (e.why === 'bled') { ownEnd = true; sound.sting(.7); showDeath('bled'); } break;
     case 'lantern': if (!mine) sound.flame(at, e.on); break;
     case 'ping': { const label = { here: 'Over here', run: 'Run', quiet: 'Quiet' }[e.kind]; sound.ping(e.kind, mine ? null : { x: e.x, y: 1.5, z: e.z }); const el = document.createElement('span'); el.textContent = mine ? label : `${who}: ${label}`; $('marks').append(el); marks.push({ el, id: e.id, x: e.x, z: e.z, t: 3.4, mine }); break; }
-    case 'won': case 'lost': endT = e.type === 'won' ? 2 : 3.4; endGame(e); break;
+    case 'won': case 'lost': endT = e.type === 'won' ? 2 : ownEnd ? .05 : 3.4; endGame(e); break;
   }
 }
 let her = null, ending = null; function endGame(e) { ending = e; }
 function showEnd() {
+  $('curse').hidden = $('spirit').hidden = true; document.body.classList.remove('fallen', 'gone'); fx.spirit = 0;
   const w = ending.type === 'won'; mode = 'end'; input.setActive(false); document.body.classList.remove('play'); $('hud').hidden = true; $('touch').hidden = true; document.body.classList.add('over');
   $('endTitle').textContent = w ? 'You reach the morning side' : 'The canal keeps you'; $('endText').textContent = w ? (net.solo ? 'Behind you the gate closes on its own. Nobody in the quarter remembers seeing you.' : `${ending.saved} of ${ending.of} walked out through the torii.`) : 'At dawn they find a paper lantern floating under the bridge, still lit.';
   const host = net.solo || net.lobby?.host === net.id; $('again').hidden = !host; $('endWait').hidden = host; show('end');
@@ -154,14 +161,42 @@ function showEnd() {
 function toggleLamp() { if (me.state !== 'up' || mode !== 'play') return; me.lantern = !me.lantern; sound.flame(null, me.lantern, true); $('bLamp').classList.toggle('hot', me.lantern); }
 async function talk(on) { if (!net || net.solo || mode !== 'play') return; if (net.lobby?.open) return on && say('Voice is off among strangers. Use the calls instead.'); if (on) { try { net.v ||= new Voice(net, sound); const fresh = !net.v.stream; await net.v.enable(); if (fresh) say('Voice is on. Hold the talk control to speak.'); } catch (e) { return say(e.message, 6); } } net.v?.talk(on); $('talk').hidden = !(on && net.v?.stream); }
 
+// ---------- being taken ----------
+const openAt = (x, z) => canStand(tileAt(x, z), !!snap?.open), DEATH = { caught: ['溺', 'Dragged into the canal', 'She drowned, so you drown.'], dread: ['狂', 'You looked too long', 'Your mind went out before your lantern did.'], bled: ['絶', 'Nobody came in time', 'The curse ran down like a candle.'] };
+function makeDrop() { const o = new THREE.Group(), roll = new THREE.Group(); o.add(roll); const L = makeChochin('御用', { scale: .95 }); L.rotation.z = Math.PI / 2; L.position.x = -.256; roll.add(L); L.traverse(q => { q.castShadow = false; }); const D = new Dropped(o, scene, openAt, .115); D.L = L; return D; }
+const shine = (D, k) => setFlame(D.L, k), WOOD = true;
+/** One event from the server; the victim, and everyone within sight of it, each play their side of the same three and a bit seconds. */
+function seized(e) {
+  if (e.id === net.id) { scares.stop(); scare = 0; her = null; $('her').classList.remove('on'); quitCine(); Object.assign(me, { x: e.x, z: e.z, vx: 0, vz: 0, held: 1, state: 'down' }); ownEnd = e.type === 'player_killed'; ghost.strike(); cine = new Kill({ kind: 'oiwa', ev: e, me, cam, calm: opt.calm, clear: openAt, water: (x, z) => tileAt(x, z) === '~' }); $('wheel').hidden = true; document.body.classList.add('cine'); sound.kill('oiwa', e.why === 'caught'); return; }
+  const d = Math.hypot(e.x - me.x, e.z - me.z), who = nameOf(e.id); kills.set(e.id, { t: 0, ev: e }); if (d < 34) sound.taken({ x: e.x, y: 1.4, z: e.z }, 'oiwa'); say(e.type === 'player_killed' ? `She has ${who}.` : `${who} is down. You have ${RULES.bleedSeconds} seconds.`, 5);
+}
+function quitCine() { if (cine) { cam.fov = cine.fov; cam.updateProjectionMatrix(); lamp.color.copy(HOMEC); ghost.R.hair.userData.jaw.value = 0; cine = null; } clearLens(fx, lensKit); $('cineAsk').classList.remove('on'); document.body.classList.remove('cine'); }
+function forgetDeaths() { quitCine(); sound.unkill(); kills.clear(); myDrop?.put(); deadT = 0; ownEnd = false; fx.spirit = 0; $('dead').hidden = true; $('curse').hidden = $('spirit').hidden = true; document.body.classList.remove('fallen', 'gone'); }
+function endCine() {
+  const near = [...mates.values()].filter(m => m.st === 'up').sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0]; // you come round facing whoever might help
+  me.yaw = near ? Math.atan2(-(near.x - me.x), -(near.z - me.z)) : cine.yaw; me.pitch = 0; me.fall = 1; me.lantern = true; quitCine(); post.fresh = true; if (ownEnd) return showDeath(lastWhy); fx.eye = .001; say('She let go. You cannot stand.', 4);
+}
+let lastWhy = 'caught';
+function showDeath(why) { const [ch, a, b] = DEATH[why] || DEATH.caught; document.fonts?.load('40px Brush', ch).then(() => brush($('deadK'), ch), () => brush($('deadK'), ch)); brush($('deadK'), ch); $('deadWhy').textContent = a; $('deadSub').textContent = b; const e = $('dead'); e.classList.remove('out'); e.hidden = false; deadT = 3.1; }
+/** Clocks for both sides, and any light left lying in the street. */
+function tickDeaths(dt) {
+  if (cine && (mode === 'play' || !net?.solo)) { const was = cine.t; cine.t += dt; if (was < .42 && cine.t >= .42) myDrop.drop(V2.set(me.x - Math.sin(me.yaw) * .4, me.y + 1.1, me.z - Math.cos(me.yaw) * .4), cine.ev.yaw, floorY(me.x, me.z)); if (cine.done) endCine(); }
+  if (deadT > 0) { deadT -= dt; if (deadT < .8) $('dead').classList.add('out'); if (deadT <= 0) $('dead').hidden = true; }
+  for (const [id, K] of kills) { const m = mates.get(id), was = K.t, e = K.ev; K.t += dt; if (!m || K.t > 4.2) { kills.delete(id); continue; } const at = q => was < q && K.t >= q, d = Math.hypot(e.x - me.x, e.z - me.z), jolt = k => { if (d < 16 && !cine) shake = Math.max(shake, k * (1 - d / 16) * (opt.calm ? .3 : 1)); };
+    if (at(.12)) jolt(1); if (at(.42)) m.drop.drop(m.a.lampPos, e.yaw, floorY(e.x, e.z)); if (at(2.1)) { jolt(.8); burnAge = 0; const u = parts.burn.material.uniforms; u.uCold.value = 1; u.uAt.value.set(e.x, floorY(e.x, e.z) - .7, e.z); } }
+  for (const D of [myDrop, ...[...mates.values()].map(m => m.drop)]) if (D?.on) { if (D.update(dt)) sound.knockdown({ x: D.pos.x, y: .1, z: D.pos.z }, WOOD); shine(D, D.glow); }
+}
+const poseOf = p => { const K = kills.get(p.id); return K && K.t < .95 ? 'up' : p.st; }, LP = new THREE.Vector3(), lightOf = D => LP.copy(D.pos).setY(D.pos.y + .07);
+const watched = () => { const l = [...mates.values()].filter(m => m.st !== 'taken').sort((a, b) => (b.st === 'up') - (a.st === 'up')); return l.length ? l[spect % l.length] : null; };
+
 // ---------- screens ----------
 let back = 'title';
 function show(id) { for (const s of $('menu').children) s.hidden = s.id !== id; $('menu').hidden = !id; if (id && !['rules', 'settings'].includes(id)) back = id; }
 function note(t, bad) { $('note').textContent = t; $('note').classList.toggle('bad', !!bad); }
 function say(t, s = 3.6) { const e = $('say'); if (!t) return; e.textContent = t; e.classList.add('on'); sayT = s; }
 function showFigure() { me.yaw = .06; ghost.root.visible = true; }
-function toTitle() { net?.leave(); net = null; mode = 'title'; for (const id of [...mates.keys()]) dropMate(id); $('hud').hidden = $('touch').hidden = true; input.setActive(false); document.body.classList.remove('play', 'over'); hands.root.visible = false; Object.assign(me, { state: 'up', dread: 0, fall: 0 }); fx.eye = 1; scare = 0; if (location.search && !__STANDALONE__) history.replaceState(null, '', location.pathname); show('title'); showFigure(); note(''); }
-function toRoom() { mode = 'title'; $('hud').hidden = $('touch').hidden = true; input.setActive(false); document.body.classList.remove('play', 'over'); hands.root.visible = false; fx.eye = 1; scare = 0; Object.assign(me, { state: 'up', dread: 0, fall: 0 }); show('room'); showFigure(); }
+function toTitle() { forgetDeaths(); net?.leave(); net = null; mode = 'title'; for (const id of [...mates.keys()]) dropMate(id); $('hud').hidden = $('touch').hidden = true; input.setActive(false); document.body.classList.remove('play', 'over'); hands.root.visible = false; Object.assign(me, { state: 'up', dread: 0, fall: 0 }); fx.eye = 1; scare = 0; if (location.search && !__STANDALONE__) history.replaceState(null, '', location.pathname); show('title'); showFigure(); note(''); }
+function toRoom() { forgetDeaths(); mode = 'title'; $('hud').hidden = $('touch').hidden = true; input.setActive(false); document.body.classList.remove('play', 'over'); hands.root.visible = false; fx.eye = 1; scare = 0; Object.assign(me, { state: 'up', dread: 0, fall: 0 }); show('room'); showFigure(); }
 function pause() { if (mode !== 'play') return; mode = 'pause'; input.setActive(false); $('touch').hidden = $('hud').hidden = true; $('pauseNote').textContent = net.solo ? '' : 'The others cannot pause. Neither can she.'; document.body.classList.add('over'); show('pause'); }
 function touchUI(t) { document.body.classList.toggle('touch', t); $('touch').hidden = !(t && mode === 'play'); $('bTalk').hidden = !net || net.solo || !!net.lobby?.open || !Voice.possible; $('bPing').hidden = !!net?.solo; $('bLamp').classList.toggle('hot', me.lantern);
   $('keys').textContent = t ? 'Left thumb walks: push past the ring to run. Drag anywhere on the right to look.' : 'WASD or arrows to walk, mouse to look, Shift to run, F lantern, E use or revive (hold), Q burn an ofuda, hold C for calls (or 1, 2, 3), hold V to talk, Esc to pause.'; }
@@ -191,60 +226,64 @@ function hud() {
   const u = $('mates'), key = snap.p.map(p => p.id + p.st + p.b * (p.st === 'down')).join(); if (u.dataset.k !== key) { u.dataset.k = key; u.textContent = ''; for (const p of snap.p) if (p.id !== net.id) { const li = document.createElement('li'); li.style.setProperty('--c', COLORS[p.s]); li.className = p.st; li.textContent = p.n + (p.st === 'down' ? `, fallen, ${p.b}s` : ''); u.append(li); } }
 }
 function context() { // what would E do right now?
-  if (!snap || me.state !== 'up') return null; const fallen = snap.p.find(p => p.st === 'down' && Math.hypot(p.x - me.x, p.z - me.z) < RULES.reach); if (fallen) return { t: `Hold to revive ${fallen.n}`, b: 'Revive', p: fallen.rv };
+  if (!snap || me.state !== 'up') return null; const fallen = snap.p.find(p => p.st === 'down' && !p.k && Math.hypot(p.x - me.x, p.z - me.z) < RULES.reach); if (fallen) return { t: `Hold to revive ${fallen.n}`, b: 'Revive', p: fallen.rv };
   for (const i of snap.of) { const p = ofudaPose(i); if (Math.hypot(p.x - me.x, p.z - me.z) < RULES.reach) return { t: 'Take the ofuda', b: 'Take' }; }
   if (Math.abs(me.x - GATE_X) < 4 && me.z < GATE_Z + 3 && !snap.open) return snap.held ? { t: `Set ${snap.held} on the gate`, b: 'Seal' } : { t: `Sealed. ${SEALS_NEEDED - snap.seals} ofuda needed`, b: 'Use', idle: 1 };
   if (snap.held && snap.g && Math.hypot(snap.g.x - me.x, snap.g.z - me.z) < RULES.wardRange) return { t: 'Burn an ofuda', b: 'Burn', hot: 1 }; return null;
 }
 
 // ---------- frame ----------
-const V = new THREE.Vector3(), V2 = new THREE.Vector3(); let lastT = 0;
+const V = new THREE.Vector3(), V2 = new THREE.Vector3(), RIM = { position: new THREE.Vector3() }; let lastT = 0;
 function sample(now) { // interpolate everyone else a moment in the past
   const t = now - (net?.solo ? 55 : 115); let a = buf[0], b = buf[buf.length - 1]; for (let i = 0; i < buf.length - 1; i++) if (buf[i].at <= t && buf[i + 1].at >= t) { a = buf[i]; b = buf[i + 1]; break; } if (t > b.at) a = b; const k = a === b ? 1 : clamp((t - a.at) / (b.at - a.at), 0, 1); return { a, b, k };
 }
 function movePlayer(dt) {
-  const i = input.read(), fear = fx.dread; let dyaw = i.dx, dpitch = i.dy; if (mode !== 'play') dyaw = dpitch = 0; if (scare > 0) dyaw = dpitch = 0; me.yaw = wrap(me.yaw + dyaw); const p0 = me.pitch; me.pitch = clamp(me.pitch + dpitch, -1.45, 1.45);
-  let ax = 0, az = 0, run = false; if (mode === 'play' && me.state === 'up' && scare <= 0) { run = i.run && !me.winded && i.y < .3 && Math.hypot(i.x, i.y) > .5; const v = run ? RULES.sprint : RULES.walk * (i.y > .3 ? .8 : 1), s = Math.sin(me.yaw), c = Math.cos(me.yaw); ax = (i.x * c + i.y * s) * v; az = (-i.x * s + i.y * c) * v; }
+  const i = input.read(), fear = fx.dread; let dyaw = i.dx, dpitch = i.dy; if (mode !== 'play') dyaw = dpitch = 0; if (scare > 0 || cine) dyaw = dpitch = 0; me.yaw = wrap(me.yaw + dyaw); const p0 = me.pitch; me.pitch = clamp(me.pitch + dpitch, -1.45, 1.45);
+  let ax = 0, az = 0, run = false; if (mode === 'play' && (me.state === 'up' || me.state === 'down' && !me.held) && scare <= 0 && !cine) { run = me.state === 'up' && i.run && !me.winded && i.y < .3 && Math.hypot(i.x, i.y) > .5; const v = me.state !== 'up' ? RULES.crawl : run ? RULES.sprint : RULES.walk * (i.y > .3 ? .8 : 1), s = Math.sin(me.yaw), c = Math.cos(me.yaw); ax = (i.x * c + i.y * s) * v; az = (-i.x * s + i.y * c) * v; }
   me.stamina = clamp(me.stamina + (run ? -dt / 5.2 : dt / (me.speed < .3 ? 5 : 8)), 0, 1); if (me.stamina <= 0) me.winded = true; else if (me.stamina > .35) me.winded = false; const acc = Math.hypot(me.vx, me.vz); me.vx = damp(me.vx, ax, 9, dt); me.vz = damp(me.vz, az, 9, dt); const ox = me.x, oz = me.z; [me.x, me.z] = resolve(me.x + me.vx * dt, me.z + me.vz * dt, RULES.radius, !!snap?.open);
-  const real = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, .001); me.speed = damp(me.speed, real, 12, dt); me.run = run && real > 2.6; me.step += real * dt; const stride = me.run ? 1.15 : .78; if (me.step > stride) { me.step -= stride; me.foot = -(me.foot || 1); if (me.state === 'up') { sound.step(null, me.x, me.z, me.run, true); if (Math.random() < .5) sound.rustle(null, true); } } me.bob = (me.step / stride + (me.foot > 0 ? 1 : 0)) * Math.PI;
+  const real = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, .001); me.speed = damp(me.speed, real, 12, dt); me.run = run && real > 2.6; me.step += real * dt; const stride = me.run ? 1.15 : .78; if (me.step > stride) { me.step -= stride; me.foot = -(me.foot || 1); if (me.state === 'up') { sound.step(null, me.x, me.z, me.run, true); if (Math.random() < .5) sound.rustle(null, true); } else sound.rustle(null); } me.bob = (me.step / stride + (me.foot > 0 ? 1 : 0)) * Math.PI;
   me.y = damp(me.y, floorY(me.x, me.z), 14, dt); me.dyaw = dyaw; me.dpitch = me.pitch - p0; me.accel = (Math.hypot(me.vx, me.vz) - acc) / Math.max(dt, .004) * .05; me.fall = damp(me.fall, me.state === 'up' ? 0 : 1, 4, dt);
   if ((sendIn -= dt) <= 0 && net && (mode === 'play' || mode === 'pause')) { sendIn = 1 / 20; net.send({ x: +me.x.toFixed(3), z: +me.z.toFixed(3), yaw: +me.yaw.toFixed(3), pitch: +me.pitch.toFixed(3), lantern: me.lantern, sprint: me.run, moving: real > .5, hold: i.hold }); }
   void fear;
 }
 function frame(now) {
-  const raw = Math.min(.1, Math.max(.001, (now - lastT) / 1000 || .016)); lastT = now; step(raw, now); post.render(scene, cam, fx, raw); if (mode === 'play') watchSpeed(raw);
+  const raw = Math.min(.1, Math.max(.001, (now - lastT) / 1000 || .016)); lastT = now; step(raw, now); post.render(scene, cam, fx, raw); if (mode === 'play' && !cine) watchSpeed(raw);
 }
 function step(dt, now) {
   time += dt; U.uTime.value = time; const playing = mode === 'play' || mode === 'pause' || mode === 'end'; if (net && (mode === 'play' || (!net.solo && playing))) net.update(dt); if (playing) movePlayer(dt);
-  scare = Math.max(0, scare - dt); glitchT = Math.max(0, glitchT - dt); shake = Math.max(0, shake - dt * 1.6); burnAge += dt; fx.flash = damp(fx.flash, 0, 5, dt); if (fx.flash < .003) fx.flash = 0; if (endT > 0 && ending && (endT -= dt) <= 0) { showEnd(); ending = null; }
+  scare = Math.max(0, scare - dt); glitchT = Math.max(0, glitchT - dt); shake = Math.max(0, shake - dt * 1.6); burnAge += dt; fx.flash = damp(fx.flash, 0, 5, dt); if (fx.flash < .003) fx.flash = 0; tickDeaths(dt); if (endT > 0 && ending && !cine && deadT < .8 && (endT -= dt) <= 0) { showEnd(); ending = null; }
 
   // -- her
   let g = null; const R = ghost.root; if (playing && buf.length) { const { a, b, k } = sample(now); if (snap.g && b.g) { const f = a.g || b.g, jump = Math.hypot(b.g.x - f.x, b.g.z - f.z) > 3; g = { x: jump ? b.g.x : lerp(f.x, b.g.x, k), z: jump ? b.g.z : lerp(f.z, b.g.z, k), yaw: b.g.yaw, mode: b.g.m, tg: b.g.tg }; if (jump || !R.visible) { glitchT = Math.max(glitchT, .2); R.position.set(g.x, R.position.y, g.z); R.rotation.y = g.yaw; } }
     // teammates
-    for (const p of b.p) { const m = mates.get(p.id); if (!m) continue; const f = a.p.find(q => q.id === p.id) || p, x = lerp(f.x, p.x, k), z = lerp(f.z, p.z, k), sp = Math.hypot(x - m.x, z - m.z) / dt; m.speed = damp(m.speed, Math.min(sp, 5), 10, dt); m.x = x; m.z = z; m.yaw += wrap(p.yaw - m.yaw) * Math.min(1, dt * 12); m.pitch = damp(m.pitch, p.pt, 12, dt); m.st = p.st; const r = m.a.root; r.visible = p.st !== 'taken'; r.position.set(x, floorY(x, z), z); r.rotation.y = m.yaw + Math.PI; const on = m.a.update(dt, time + p.s * 9, { speed: m.speed, pitch: m.pitch, lantern: !!p.l, state: p.st }), fl = on * (.88 + .12 * Math.sin(time * 10 + p.s * 3) * Math.sin(time * 6.7)), l = m.a.lampPos; m.spot.position.copy(l); m.spot.target.position.set(l.x - Math.sin(m.yaw) * 1.3, l.y - .75, l.z - Math.cos(m.yaw) * 1.3); m.spot.intensity = 15 * fl; if ((shadowTick + p.s) % 2 === 0) m.spot.shadow.needsUpdate = true; m.pt.position.copy(l); m.pt.intensity = 3.2 * fl; m.on = fl;
+    for (const p of b.p) { const m = mates.get(p.id); if (!m) continue; const f = a.p.find(q => q.id === p.id) || p, x = lerp(f.x, p.x, k), z = lerp(f.z, p.z, k), sp = Math.hypot(x - m.x, z - m.z) / dt; m.speed = damp(m.speed, Math.min(sp, 5), 10, dt); m.x = x; m.z = z; m.yaw += wrap(p.yaw - m.yaw) * Math.min(1, dt * 12); m.pitch = damp(m.pitch, p.pt, 12, dt); m.st = p.st; const r = m.a.root; r.visible = p.st !== 'taken'; m.a.R.lantern.visible = !m.drop.on; { const K = kills.get(p.id), sink = K?.ev.type === 'player_killed' ? Math.max(0, K.t - 2) * .6 : 0; r.position.set(x, floorY(x, z) - sink, z); } r.rotation.y = m.yaw + Math.PI; const on = m.a.update(dt, time + p.s * 9, { speed: m.speed, pitch: m.pitch, lantern: !!p.l && !m.drop.on, state: poseOf(p) }), fl = m.drop.on ? m.drop.glow : on * (.88 + .12 * Math.sin(time * 10 + p.s * 3) * Math.sin(time * 6.7)), l = m.drop.on ? lightOf(m.drop) : m.a.lampPos; m.spot.position.copy(l); m.spot.target.position.set(l.x - Math.sin(m.yaw) * 1.3, l.y - .75, l.z - Math.cos(m.yaw) * 1.3); m.spot.intensity = 15 * fl; if ((shadowTick + p.s) % 2 === 0) m.spot.shadow.needsUpdate = true; m.pt.position.copy(l); m.pt.intensity = 3.2 * fl; m.on = fl;
       m.step += m.speed * dt; const st = p.sp ? 1.15 : .78; if (m.step > st) { m.step = 0; if (p.st === 'up') { sound.step({ x, y: .1, z }, x, z, p.sp); sound.rustle({ x, y: 1, z }); } } const vc = sound.voices.get(p.id); if (vc) sound.place(vc.p, x, 1.5, z); } }
   if (mode === 'title') g = { x: 24.35 + Math.sin(time * .07) * .1, z: 28.75, yaw: .12, mode: 'stalk' };
   let gd = g ? Math.hypot(g.x - me.x, g.z - me.z) : 99; R.visible = !!g; if (g) { const wet = tileAt(g.x, g.z) === '~'; R.position.set(g.x, damp(R.position.y, wet ? -.92 : floorY(g.x, g.z), 6, dt), g.z); R.rotation.y += wrap(g.yaw - R.rotation.y) * Math.min(1, dt * 7); }
-  const seen = scares.update(dt, mode === 'play' && opt.jumps && me.state === 'up' && scare <= 0 && gd > 13 && g?.mode !== 'hunt'); if (seen) { g = { x: seen.x, z: seen.z, yaw: seen.yaw, mode: seen.bare ? 'scare' : 'hunt' }; if (seen.bare) ghost.st.pose = 1; gd = Math.hypot(g.x - me.x, g.z - me.z); R.visible = true; R.position.set(g.x, (seen.water ? 0 : floorY(g.x, g.z)) + seen.lift, g.z); R.rotation.y = g.yaw; }
+  const seen = scares.update(dt, mode === 'play' && opt.jumps && me.state === 'up' && !cine && scare <= 0 && gd > 13 && g?.mode !== 'hunt'); if (seen) { g = { x: seen.x, z: seen.z, yaw: seen.yaw, mode: seen.bare ? 'scare' : 'hunt' }; if (seen.bare) ghost.st.pose = 1; gd = Math.hypot(g.x - me.x, g.z - me.z); R.visible = true; R.position.set(g.x, (seen.water ? 0 : floorY(g.x, g.z)) + seen.lift, g.z); R.rotation.y = g.yaw; }
+  if (!cine) for (const K of kills.values()) if (K.ev.her && K.t < 2.8) { const e = K.ev, k = clamp((K.t - .05) / .3, 0, 1), a = Math.atan2(e.gx - e.x, e.gz - e.z), d = g ? Math.hypot(g.x - e.x, g.z - e.z) : 9, tx = d < 1.3 ? g.x : e.x + Math.sin(a) * .7, tz = d < 1.3 ? g.z : e.z + Math.cos(a) * .7, near2 = K.t > .5 && K.t < 2.1 ? .3 : 0; g = { x: lerp(lerp(e.gx, tx, k), e.x, near2), z: lerp(lerp(e.gz, tz, k), e.z, near2), yaw: Math.atan2(e.x - tx, e.z - tz) || a + Math.PI, mode: K.t < 2.3 ? 'scare' : 'feast' }; gd = Math.hypot(g.x - me.x, g.z - me.z); R.visible = true; R.position.set(g.x, floorY(g.x, g.z), g.z); R.rotation.y = g.yaw; }
 
   // -- camera
   const bobY = Math.abs(Math.sin(me.bob)) * .055 * Math.min(1, me.speed / 2.4) * (me.run ? 1.5 : 1), bobX = Math.sin(me.bob) * .028 * Math.min(1, me.speed / 2.4) * (me.run ? 1.6 : 1), tr = opt.calm ? .25 : 1, d2 = fx.dread * fx.dread;
   if (mode === 'title') { const p = innerWidth < innerHeight; cam.position.set(24 + Math.sin(time * .11) * .12, .55 + Math.sin(time * .17) * .05, 35.6); cam.rotation.set(p ? -.09 : .05, p ? 0 : .2, Math.sin(time * .13) * .008); me.x = 24; me.z = 34; me.y = 0; }
   else {
-    let watch = null; if (me.state === 'taken') { const alive = [...mates.values()].filter(m => m.st === 'up'); watch = alive[spect % Math.max(1, alive.length)]; }
+    let watch = null; if (me.state === 'taken') { watch = watched(); if (watch) { me.x = watch.x; me.z = watch.z; } }
     if (watch) { V.set(watch.x + Math.sin(watch.yaw) * 1.5, floorY(watch.x, watch.z) + 1.95, watch.z + Math.cos(watch.yaw) * 1.5); [V.x, V.z] = resolve(V.x, V.z, .15, true); cam.position.lerp(V, Math.min(1, dt * 5)); cam.rotation.set(-.22, watch.yaw, 0); }
-    else { const s = Math.sin(me.yaw), c = Math.cos(me.yaw), n = f => Math.sin(time * f) * Math.sin(time * f * .37 + 1), sh = (shake * .02 + d2 * .006 + (gd < 6 ? (1 - gd / 6) * .007 : 0)) * tr; me.roll = damp(me.roll, clamp(-me.dyaw * 1.3, -.05, .05) + (me.vx * c - me.vz * s) * -.0035, 7, dt); cam.position.set(me.x + c * bobX + n(33) * sh, me.y + lerp(1.55, .34, me.fall) + bobY - .02 + Math.sin(time * 1.4) * .006 * (1 + fx.dread * 2), me.z - s * bobX + n(39) * sh); cam.rotation.set(me.pitch + n(27) * sh * 1.2 + bobY * .08, me.yaw + n(21) * sh, me.roll + me.fall * 1.05 + d2 * Math.sin(time * .9) * .035 * tr); }
+    else { const s = Math.sin(me.yaw), c = Math.cos(me.yaw), n = f => Math.sin(time * f) * Math.sin(time * f * .37 + 1), sh = (shake * .02 + d2 * .006 + (gd < 6 ? (1 - gd / 6) * .007 : 0)) * tr; me.roll = damp(me.roll, clamp(-me.dyaw * 1.3, -.05, .05) + (me.vx * c - me.vz * s) * -.0035, 7, dt); cam.position.set(me.x + c * bobX + n(33) * sh, me.y + lerp(1.55, .34, me.fall) + bobY - .02 + Math.sin(time * 1.4) * .006 * (1 + fx.dread * 2), me.z - s * bobX + n(39) * sh); cam.rotation.set(me.pitch + n(27) * sh * 1.2 + bobY * .08, me.yaw + n(21) * sh, me.roll + me.fall * .2 + d2 * Math.sin(time * .9) * .035 * tr); }
   }
   if (scare > 0) { const k = scare, y = cam.rotation.y; V.set(-Math.sin(y), 0, -Math.cos(y)); cam.rotation.x = damp(cam.rotation.x, 0, 20, .05); cam.rotation.z = 0; cam.position.y = me.y + 1.5; const ds = .74 + Math.max(0, k - 1.1) * 1.2; R.visible = true; R.position.set(cam.position.x + V.x * ds, me.y - .16, cam.position.z + V.z * ds); R.rotation.y = y; }
   if (mode === 'title') ghost.R.light.distance = 9;
-  ghost.update(dt, time, scare > 0 ? 'scare' : g?.mode, scare > 0 || gd < 11 || mode === 'title');
+  if (cine) cine.stage(R);
+  ghost.update(dt, time, cine ? cine.p.mode : scare > 0 ? 'scare' : g?.mode, !!cine || scare > 0 || gd < 11 || mode === 'title');
   if (scare > 0) { const h = ghost.R.head; R.updateMatrixWorld(true); h.getWorldPosition(V2); V.multiplyScalar(.4 + Math.max(0, scare - 1.1) * 1.4).add(cam.position); R.position.add(V.sub(V2)); R.updateMatrixWorld(true); ghost.R.light.position.copy(cam.position).add(V2.set(.12, .22, 0)); } else ghost.R.light.position.set(R.position.x + Math.sin(R.rotation.y) * .5, R.position.y + 1.5, R.position.z + Math.cos(R.rotation.y) * .5);
   if (seen && gd < 2.2) ghost.R.light.position.copy(cam.position).add(V2.set(.1, .15, 0));
-  if (!R.visible) ghost.R.light.intensity = 0;
+  let rimK = 0; if (cine) { rimK = cine.pin(ghost, RIM); cine.lens(lensKit); $('cineAsk').classList.toggle('on', !!cine.p.prompt); }
+  if (!R.visible && !cine) ghost.R.light.intensity = 0;
   cam.updateMatrixWorld(true);
 
   // -- lights
-  const fl = hands.root.visible ? hands.update(dt, time, { dyaw: me.dyaw || 0, dpitch: me.dpitch || 0, bobX: bobX * 20, bobY: bobY * 14, accel: me.accel || 0, on: me.lantern && me.state === 'up' && scares.dark < .5, dread: fx.dread * 100, down: me.state !== 'up' || scare > 0 }) : 0; lamp.position.copy(hands.flamePos); if (mode === 'title') lamp.position.set(24, 1, 36); lamp.intensity = 16 * fl * (gd < 9 ? 1 - .35 * (1 - gd / 9) * Math.abs(Math.sin(time * 19) * Math.sin(time * 7.3)) : 1); shadowTick++; if (tier().lampEvery && shadowTick % tier().lampEvery === 0) lamp.shadow.needsUpdate = true;
+  const fl = hands.root.visible ? hands.update(dt, time, { dyaw: me.dyaw || 0, dpitch: me.dpitch || 0, bobX: bobX * 20, bobY: bobY * 14, accel: me.accel || 0, on: me.lantern && (me.state === 'up' ? scares.dark < .5 : cine?.p.lamp > .5), dread: fx.dread * 100, down: cine ? cine.t > .42 : me.state !== 'up' || scare > 0 }) : 0; lamp.position.copy(hands.flamePos); if (mode === 'title') lamp.position.set(24, 1, 36); lamp.intensity = 16 * fl * (gd < 9 ? 1 - .35 * (1 - gd / 9) * Math.abs(Math.sin(time * 19) * Math.sin(time * 7.3)) : 1); shadowTick++; if (tier().lampEvery && !(cine && !tier().vol) && shadowTick % tier().lampEvery === 0) lamp.shadow.needsUpdate = true;
+  if (cine && cine.t > .42) { lamp.color.copy(RIMC); lamp.position.copy(RIM.position); lamp.intensity = rimK * 1.5; } else if (myDrop.on && !cine) { lamp.position.copy(lightOf(myDrop)); lamp.intensity = 10 * myDrop.glow; }
   const act = pool.filter(p => p.visible).length, ls = world.lamps, ds = ls.map(l => ({ l, d: Math.hypot(l.x - cam.position.x, l.z - cam.position.z) })).sort((a, b) => a.d - b.d), lim = ds[act]?.d ?? 99; for (let i = 0; i < act; i++) { const { l, d } = ds[i], p = pool[i], n = l.x * 1.7 + l.z, gut = .82 + .18 * Math.sin(time * 9 + n) * Math.sin(time * 5.3 + n * 2), dead = g && Math.hypot(l.x - g.x, l.z - g.z) < 5 ? .22 + .3 * Math.random() : 1; p.position.set(l.x, l.y, l.z); p.color.setHex(l.c); l.f = damp(l.f ?? 1, dead, 8, dt); p.intensity = l.i * 2.3 * gut * l.f * (1 - scares.dark * .9) * clamp((lim - d) / 2.5, 0, 1); if (l.L) l.L.userData.paper.emissiveIntensity = 2 * gut * l.f; }
   // the same lights drive mist, volume and dust
   let n = 0; const put = (p, c, i) => { if (n < LIGHTS) { L.uLP.value[n].copy(p); L.uLC.value[n].set(c.r, c.g, c.b).multiplyScalar(i); n++; } }; put(lamp.position, lamp.color, lamp.intensity * .2); for (const m of mates.values()) put(m.spot.position, m.spot.color, m.spot.intensity * .26); for (const p of pool) if (p.visible) put(p.position, p.color, p.intensity * .5); while (n < LIGHTS) L.uLC.value[n++].set(0, 0, 0);
@@ -257,8 +296,9 @@ function step(dt, now) {
   if (playing) for (const q of world.gate.children) q.rotation.y = damp(q.rotation.y, snap?.open ? q.userData.s * 1.5 : 0, 1.2, dt);
 
   // -- dread and the lens
-  const dread = playing && mode !== 'end' ? (me.target || 0) / 100 : 0; fx.dread = damp(fx.dread, dread, 3, dt); const vis = g && playing && gd < 12 && lineOfSight(me.x, me.z, g.x, g.z), near = g && playing ? clamp(1 - gd / 9, 0, 1) * (vis ? 1 : .45) : 0; fx.near = damp(fx.near, Math.max(near, scare > 0 ? 1 : 0), 5, dt); const burst = Math.sin(time * 3.1) * Math.sin(time * 1.9 + 2) > .55 ? near * .4 : 0; fx.glitch = (opt.calm ? .15 : 1) * clamp(Math.max(burst, glitchT > 0 && scare <= 0 ? .5 : 0, scare > 0 ? .16 : 0), 0, 1); fx.trail = opt.calm ? 0 : clamp(d2 * .62 + near * .35 + (scare > 0 ? .1 : 0), 0, .8); fx.blur = opt.calm ? 0 : 1 + near;
-  const eye = mode === 'end' ? .001 : playing && scare > 0 ? 1.4 : playing && me.state === 'down' ? clamp((me.bleed || 0) / RULES.bleedSeconds, .25, .75) : 1; fx.eye = damp(fx.eye, eye, eye >= 1 ? scare > 0 ? 12 : 1.3 : 1.8, dt); if (fx.eye > .985) fx.eye = 1;
+  const dread = !playing || mode === 'end' || me.state === 'taken' ? 0 : me.state === 'down' ? .7 - .28 * clamp((me.bleed || 0) / RULES.bleedSeconds, 0, 1) + .05 * Math.sin(time * 5) : (me.target || 0) / 100; fx.spirit = damp(fx.spirit || 0, playing && mode !== 'end' && me.state === 'taken' && !cine ? 1 : 0, 4, dt); fx.dread = damp(fx.dread, dread, 3, dt); const vis = g && playing && gd < 12 && lineOfSight(me.x, me.z, g.x, g.z), near = g && playing ? clamp(1 - gd / 9, 0, 1) * (vis ? 1 : .45) : 0; fx.near = damp(fx.near, Math.max(near, scare > 0 ? 1 : 0), 5, dt); const burst = Math.sin(time * 3.1) * Math.sin(time * 1.9 + 2) > .55 ? near * .4 : 0; fx.glitch = (opt.calm ? .15 : 1) * clamp(Math.max(burst, glitchT > 0 && scare <= 0 ? .5 : 0, scare > 0 ? .16 : 0), 0, 1); fx.trail = opt.calm ? 0 : clamp(d2 * .62 + near * .35 + (scare > 0 ? .1 : 0), 0, .8); fx.blur = opt.calm ? 0 : 1 + near;
+  const eye = mode === 'end' ? .001 : playing && scare > 0 ? 1.4 : playing && me.state === 'down' ? .5 + .45 * clamp((me.bleed || 0) / RULES.bleedSeconds, 0, 1) : 1; fx.eye = damp(fx.eye, eye, eye >= 1 ? scare > 0 ? 12 : 1.3 : 1.8, dt); if (fx.eye > .985) fx.eye = 1;
+  if (cine) cine.grade(fx, dt);
   const sp = parts.sparks.material.uniforms; if (g) sp.uAt.value.copy(R.position); sp.uAmt.value = g && !opt.calm ? clamp((1 - gd / 11) * .16 + fx.glitch * .4, 0, .6) * (mode === 'title' ? 0 : 1) : 0; parts.sparks.visible = sp.uAmt.value > .005; parts.burn.material.uniforms.uAge.value = burnAge; parts.burn.visible = burnAge < 3;
 
   if (playing) { // -- footsteps that are nobody's
@@ -270,7 +310,9 @@ function step(dt, now) {
 const put = (e, v) => { if (e.textContent !== v) e.textContent = v; };
 function drawHud(dt) {
   if (her) { if (her.wait > 0) { her.wait -= dt; if (her.wait <= 0) { $('herJp').textContent = LINES[her.i][1]; $('herEn').textContent = LINES[her.i][4]; $('her').classList.add('on'); } } else if ((her.t -= dt) <= 0) { $('her').classList.remove('on'); her = null; } }
-  if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on'); const c = context(), p = $('prompt'); p.hidden = !c; if (c) { put($('ptext'), c.t); $('pkey').hidden = !!c.idle; $('pbar').style.width = (c.p || 0) * 100 + '%'; } put($('bUse'), c?.b || 'Use'); $('bUse').classList.toggle('hot', !!c && !c.idle); $('bBurn').hidden = !snap.held; $('bLamp').classList.toggle('hot', me.lantern);
+  { const down = me.state === 'down' && !cine && !me.held, gone = me.state === 'taken' && !cine, cl = document.body.classList; cl.toggle('fallen', down); cl.toggle('gone', gone); $('curse').hidden = !down; if (down) { const c = $('curse').children; put(c[0], String(Math.max(0, me.bleed || 0))); put(c[1], me.rv > 0 ? 'Someone has your hand' : 'Cursed. Crawl to the others.'); c[2].style.setProperty('--k', (me.rv || 0) * 100 + '%'); }
+    const w = gone && deadT <= 0 ? watched() : null; $('spirit').hidden = !w; if (w) { const c = $('spirit').children; put(c[0], `Spirit lantern, following ${w.name}`); put(c[1], [...mates.values()].filter(m => m.st !== 'taken').length > 1 ? (input.touch ? 'Next: follow someone else' : 'E: follow someone else') : ''); } }
+  if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on'); const c = context(), p = $('prompt'); p.hidden = !c; if (c) { put($('ptext'), c.t); $('pkey').hidden = !!c.idle; $('pbar').style.width = (c.p || 0) * 100 + '%'; } put($('bUse'), me.state === 'taken' ? 'Next' : c?.b || 'Use'); $('bUse').classList.toggle('hot', !!c && !c.idle); $('bBurn').hidden = !snap.held || me.state !== 'up'; $('bLamp').classList.toggle('hot', me.lantern);
   $('stamina').style.opacity = me.stamina < .99 ? .8 : 0; const st = $('stamina').firstElementChild; st.style.width = me.stamina * 100 + '%'; st.style.background = me.winded ? '#c4573f' : ''; const h = 8 + 52 * (1 - fx.dread), [b, f] = $('candle').children; b.style.height = h + 'px'; f.style.bottom = h - 2 + 'px'; f.style.transform = `scale(${1 + Math.sin(time * 13) * .07},${1 + Math.sin(time * 9) * .1}) rotate(${Math.sin(time * 7) * (3 + fx.dread * 16)}deg)`;
   for (const m of marks) { m.t -= dt; const q = m.mine ? null : mates.get(m.id); if (m.mine) { m.el.style.left = '50%'; m.el.style.top = '78%'; } else { V.set(q?.x ?? m.x, 2.05, q?.z ?? m.z).project(cam); let x = V.x, y = V.y; if (V.z > 1) { x = -Math.sign(x) * .9; y = -.1; } m.el.style.left = clamp((x * .5 + .5) * 100, 9, 91) + '%'; m.el.style.top = clamp((.5 - y * .5) * 100, 14, 80) + '%'; } m.el.style.opacity = Math.min(1, m.t); if (m.t <= 0) m.el.remove(); } marks = marks.filter(m => m.t > 0);
 }

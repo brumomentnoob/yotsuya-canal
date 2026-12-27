@@ -29,9 +29,9 @@ function walkTo(s, id, x, z, max = 60, opt = {}) {
   const a = s.players.get('a'), b = s.players.get('b'); const near = () => Object.assign(s.ghost, { mode: 'hunt', target: 'a', x: 18, z: 50, path: [], repath: 0 });
   near(); let t = 0; while (a.state === 'up' && t < 30) { s.input('a', { x: a.x, z: a.z, yaw: 0, pitch: 0, lantern: true }); s.tick(DT); t += DT; }
   assert.equal(a.state, 'down'); console.log('caught after', t.toFixed(1), 's of standing and staring');
-  assert(s.drain().some(e => e.type === 'down'));
+  assert(s.drain().some(e => /^player_/.test(e.type)));
   s.held = 1; s.act('b', 'burn'); assert.equal(s.ghost.mode, 'banished'); assert.equal(s.held, 0); assert.equal(s.ofuda.length, 6);
-  for (let i = 0; i < 80; i++) { s.input('b', { x: b.x, z: b.z, yaw: 0, pitch: 0, lantern: true, hold: true }); s.tick(DT); } assert.equal(a.state, 'up');
+  for (let i = 0; i < 150; i++) { s.input('b', { x: b.x, z: b.z, yaw: 0, pitch: 0, lantern: true, hold: true }); s.tick(DT); } assert.equal(a.state, 'up');
   s.input('b', { x: 24, z: 8, yaw: 0, pitch: 0, lantern: true }); assert(b.z > 50); assert(s.drain().some(e => e.type === 'correct')); }
 // averted eyes + dark = she passes
 { const s = new Sim({ seed: 5 }); s.addPlayer('a', 'A', 0); const a = s.players.get('a'); Object.assign(s.ghost, { mode: 'hunt', target: 'a', x: 18, z: 53 });
@@ -40,8 +40,17 @@ function walkTo(s, id, x, z, max = 60, opt = {}) {
 // long random soak: no NaN, no crash
 { let downs = 0, stalks = 0, hunts = 0; for (let k = 0; k < 12; k++) { const s = new Sim({ seed: k, solo: k % 2 === 0 }); s.addPlayer('a', 'A', 0); s.addPlayer('b', 'B', 1);
   for (let i = 0; i < 14 && s.phase === 'play'; i++) for (const id of ['a', 'b']) { const [cx, cz] = M.walkCells[Math.floor(s.rand() * M.walkCells.length)], c = M.centre(cx, cz); walkTo(s, id, c.x, c.z, 25); s.act(id, 'use'); s.act(id, 'burn'); }
-  for (const e of s.drain()) { downs += e.type === 'down'; stalks += e.type === 'stalk'; hunts += e.type === 'hunt'; } assert(Number.isFinite(s.ghost.x)); JSON.stringify(s.snapshot()); }
+  for (const e of s.drain()) { downs += /^player_/.test(e.type); stalks += e.type === 'stalk'; hunts += e.type === 'hunt'; } assert(Number.isFinite(s.ghost.x)); JSON.stringify(s.snapshot()); }
   console.log('soak ok', { hunts, stalks, downs }); assert(hunts > 5); }
 // she speaks: often enough to notice, never over herself, always a real line
 { const s = new Sim({ seed: 9 }); s.addPlayer('a', 'A', 0); const kinds = {}; let last = -9, n = 0; for (let i = 0; i < 25; i++) { const [cx, cz] = M.walkCells[Math.floor(s.rand() * M.walkCells.length)], c = M.centre(cx, cz); s.held = 1; walkTo(s, 'a', c.x, c.z, 15); s.act('a', 'use'); s.players.get('a').state = 'up'; s.players.get('a').dread = 0; s.phase = 'play'; for (const e of s.drain()) if (e.type === 'voice') { assert(Number.isInteger(e.i)); kinds[e.kind] = (kinds[e.kind] || 0) + 1; n++; } } console.log('spoken lines', n, 'in', s.t.toFixed(0), 's', kinds); assert(n > 8); }
+{ // being taken: a curse first, then the end, and everybody told exactly once
+  const mk = (solo, n) => { const s = new Sim({ solo, seed: 5 }); for (let i = 0; i < n; i++) s.addPlayer('p' + i, 'P' + i, i); s.ghost.timer = 1e9; for (const p of s.players.values()) { p.yaw = Math.PI; } return s; }, run = (s, t) => { const ev = []; for (let i = 0; i < t * 20; i++) { s.ghost.mode = 'dormant'; s.ghost.timer = 1e9; s.tick(.05); ev.push(...s.drain()); } return ev; }, names = ev => ev.map(e => e.type).filter(t => /player_|taken|revive|lost/.test(t));
+  const s = mk(false, 3), a = s.players.get('p0'), b = s.players.get('p1'); s.down(a, 'caught'); s.down(a, 'caught'); const e = s.drain().filter(e => /^player_/.test(e.type)); assert.equal(e.length, 1); assert.equal(e[0].type, 'player_downed'); assert.equal(s.snapshot().p[0].k, 1);
+  b.x = a.x + .5; b.z = a.z; b.hold = true; const x0 = a.x; run(s, 3); assert.equal(a.revive, 0, 'nobody can help while she has hold'); s.input('p0', { x: a.x, z: a.z - .3, yaw: 0, pitch: 0 }); assert.equal(a.x, x0); b.hold = false; run(s, 1); assert(a.bleed > 18 && a.bleed < 20);
+  const z = a.z; for (let i = 0; i < 20; i++) { s.input('p0', { x: a.x, z: a.z - .035, yaw: 0, pitch: 0 }); s.tick(.05); } assert(Math.abs(z - a.z - .7) < .02, 'crawls'); s.input('p0', { x: a.x, z: a.z - 3, yaw: 0, pitch: 0 }); assert(s.drain().some(e => e.type === 'correct'), 'but cannot dash');
+  b.x = a.x; b.z = a.z; b.hold = true; assert.deepEqual(names(run(s, 4)), ['revive']); b.hold = false; s.down(a, 'dread'); assert.deepEqual(names(run(s, 4)), ['player_killed', 'taken']); assert.equal(s.phase, 'play');
+  s.down(b, 'caught'); assert.deepEqual(names(run(s, 25)), ['player_downed', 'taken']); s.down(s.players.get('p2'), 'caught'); assert.deepEqual(names(run(s, 4)), ['player_killed', 'taken', 'lost']);
+  const q = mk(true, 1), p = q.players.get('p0'); q.down(p, 'caught'); assert.deepEqual(names(run(q, 3)), ['player_killed']); assert.equal(q.phase, 'play', 'the scene plays out first'); assert.deepEqual(names(run(q, 1)), ['taken', 'lost']); console.log('being taken: ok');
+}
 console.log('all sim tests passed');

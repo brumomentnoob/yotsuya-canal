@@ -8,7 +8,7 @@ import { LINES } from './voice.js';
 
 export const RULES = {
   walk: 2.5, sprint: 4.3, radius: 0.32, reach: 1.9,
-  graceSeconds: 28, reviveSeconds: 3.2, bleedSeconds: 55, wardRange: 11, wardSeconds: 15,
+  graceSeconds: 28, reviveSeconds: 3.2, bleedSeconds: 20, killSeconds: 3.3, falls: 1, crawl: .75, wardRange: 11, wardSeconds: 15,
 };
 export const PINGS = ['here', 'run', 'quiet'];
 const TAU = Math.PI * 2;
@@ -68,7 +68,7 @@ export class Sim {
     if (!p || ![m.x, m.z, m.yaw, m.pitch].every(Number.isFinite)) return;
     p.yaw = wrap(m.yaw); p.pitch = clamp(m.pitch, -1.5, 1.5);
     p.hold = !!m.hold;
-    if (p.state !== 'up') { p.lastIn = this.t; return; }
+    if (p.state !== 'up') return this.crawl(p, m, this.gateOpen);
     if (p.lantern !== !!m.lantern) { p.lantern = !!m.lantern; this.emit('lantern', { id, on: p.lantern, x: p.x, z: p.z }); }
     p.sprint = !!m.sprint && !!m.moving; p.moving = !!m.moving;
     const limit = RULES.sprint * 1.25 * Math.min(1, this.t - p.lastIn) + 0.45;
@@ -117,9 +117,25 @@ export class Sim {
       this.emit('selfward', { id: p.id, x: p.x, z: p.z, why }); this.speak('ward', { wait: .5, over: true });
       return this.banish(RULES.wardSeconds - 3);
     }
-    p.state = 'down'; p.bleed = RULES.bleedSeconds; p.revive = 0; p.moving = p.sprint = false; p.beto = null;
-    this.emit('down', { id: p.id, why, x: p.x, z: p.z });
-    if (why === 'caught') { this.speak('caught', { id: p.id, wait: 1, over: true }); const g = this.ghost; g.mode = 'feast'; g.timer = 5; g.target = null; g.path = []; }
+    p.beto = null; if (this.seize(p, why)) { this.speak('caught', { id: p.id, wait: .75, over: true }); const g = this.ghost; g.mode = 'feast'; g.timer = 5; g.target = null; g.path = []; }
+  }
+
+  /** She has p. The first time it is a curse the others can lift; the second time, or with nobody left standing, it is the end. Every screen plays its own side of the same scene from this one event. */
+  seize(p, why) {
+    const g = this.ghost; p.state = 'down'; p.kill = RULES.killSeconds; p.falls = (p.falls || 0) + 1; p.final = this.solo || p.falls > RULES.falls || !this.up().length; p.why = why;
+    p.bleed = RULES.bleedSeconds; p.revive = 0; p.moving = p.sprint = false;
+    const from = { x: g.x, z: g.z }, busy = why === 'dread' && g.target && g.target !== p.id, d = dist(g, p); // fear alone does not pull her off someone else
+    if (!busy) { const a = d > .2 && d < 5 ? Math.atan2(g.x - p.x, g.z - p.z) : p.yaw + Math.PI, x = p.x + Math.sin(a) * .8, z = p.z + Math.cos(a) * .8; if (canStand(tileAt(x, z), this.gateOpen)) { g.x = x; g.z = z; } else { g.x = p.x; g.z = p.z; } g.yaw = Math.atan2(p.x - g.x, p.z - g.z); if (g.x === p.x && g.z === p.z) g.yaw = a + Math.PI; }
+    this.emit(p.final ? 'player_killed' : 'player_downed', { id: p.id, why, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), gx: r2(from.x), gz: r2(from.z), her: !busy, s: RULES.killSeconds });
+    return !busy;
+  }
+  /** While she has hold of someone nobody can help. Returns true for as long as it lasts. */
+  inHerHands(p, dt) {
+    if (!(p.kill > 0)) return false; if ((p.kill -= dt) > 0) return true; p.kill = 0; if (p.final) { p.state = 'taken'; this.emit('taken', { id: p.id, why: p.why }); } return true;
+  }
+  crawl(p, m, env) {
+    if (p.state === 'down' && !(p.kill > 0)) { const lim = RULES.crawl * 1.3 * Math.min(1, this.t - p.lastIn) + .25, [x, z] = resolve(m.x, m.z, RULES.radius - .04, env); if (Math.hypot(x - p.x, z - p.z) > lim || !canStand(tileAt(x, z), env)) this.emit('correct', { id: p.id, x: p.x, z: p.z }); else { p.x = x; p.z = z; } }
+    p.lastIn = this.t;
   }
 
   /** She says something fitting. Everyone hears the same words, from where she stands. */
@@ -135,7 +151,8 @@ export class Sim {
     for (const p of this.players.values()) this.tickPlayer(p, dt);
     this.tickGhost(dt);
     const alive = [...this.players.values()].filter(p => p.state !== 'taken'), up = alive.filter(p => p.state === 'up');
-    if (this.players.size && !up.length) { this.phase = 'lost'; this.emit('lost'); }
+    if (this.players.size && !up.length) { if (alive.some(p => p.kill > 0)) return; // let the scene finish
+      this.phase = 'lost'; this.emit('lost'); }
     else if (this.gateOpen && up.length && alive.every(p => p.state === 'up' && p.z < GATE_Z - 1.2)) {
       this.phase = 'won'; this.emit('won', { saved: up.length, of: this.players.size });
     }
@@ -143,6 +160,7 @@ export class Sim {
   tickPlayer(p, dt) {
     if (p.state === 'taken') return;
     if (p.state === 'down') {
+      if (this.inHerHands(p, dt)) return;
       const helper = this.up().find(q => q.hold && dist(p, q) < RULES.reach);
       if (helper) {
         p.revive += dt / RULES.reviveSeconds;
@@ -154,7 +172,7 @@ export class Sim {
       } else {
         p.revive = Math.max(0, p.revive - dt * .5);
         p.bleed -= dt;
-        if (p.bleed <= 0) { p.state = 'taken'; this.emit('taken', { id: p.id }); }
+        if (p.bleed <= 0) { p.state = 'taken'; this.emit('taken', { id: p.id, why: 'bled' }); }
       }
       return;
     }
@@ -305,7 +323,7 @@ export class Sim {
       g: hid ? null : { x: r2(g.x), z: r2(g.z), yaw: r2(g.yaw), m: g.mode, tg: g.target },
       p: [...this.players.values()].map(p => ({
         id: p.id, n: p.name, s: p.slot, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pt: r2(p.pitch), l: p.lantern ? 1 : 0,
-        sp: p.sprint ? 1 : 0, mv: p.moving ? 1 : 0, d: Math.round(p.dread), st: p.state, b: Math.ceil(p.bleed), rv: r2(p.revive),
+        sp: p.sprint ? 1 : 0, mv: p.moving ? 1 : 0, d: Math.round(p.dread), st: p.state, b: Math.ceil(p.bleed), rv: r2(p.revive), k: p.kill > 0 ? 1 : 0,
       })),
     };
   }

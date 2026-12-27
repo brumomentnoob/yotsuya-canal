@@ -82,6 +82,7 @@ function dissolve(mat, y0, y1) { // the dead have no feet: the hem frays into mi
 export function makeOnryo(T) {
   const root = new THREE.Group(), body = G(root, 0, 0, 0), R = {};
   const skin = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: .42, clearcoat: .35, clearcoatRoughness: .5, emissive: 0x24323a, emissiveIntensity: .22 }), pale = new THREE.MeshPhysicalMaterial({ color: 0x8f918b, roughness: .5, clearcoat: .3, emissive: 0x1c282e, emissiveIntensity: .2 });
+  const jaw = { value: 0 }; skin.onBeforeCompile = s => { s.uniforms.uJaw = jaw; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uJaw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat jk=smoothstep(-.054,-.074,position.y)*step(0.,position.z); transformed.y-=uJaw*.05*jk; transformed.z-=uJaw*.012*jk;'); }; // the jaw drops further than it should
   const white = dissolve(fabric(T, 0xb9bbb4, { emissive: 0x1a262c, emissiveIntensity: .35 }), -.62, .15);
   add(body, drape(1.3, [[0, .155], [.14, .165], [.3, .185], [.6, .235], [1, .34]], { folds: 12, depth: .13, seed: 2 }), white, 0, .62, 0);
   R.chest = G(body, 0, 1.2, 0); const cl = fabric(T, 0xb4b6af, { emissive: 0x1a262c, emissiveIntensity: .3 });
@@ -92,7 +93,7 @@ export function makeOnryo(T) {
   add(R.head, faceGeo(), skin);
   const eyeM = new THREE.MeshPhysicalMaterial({ color: 0xb8b7a6, roughness: .12, clearcoat: 1, emissive: 0x6a7470, emissiveIntensity: .35 }), pup = new THREE.MeshBasicMaterial({ color: 0x030202 }); R.eyes = [];
   for (const s of [-1, 1]) { const e = G(R.head, s * .031, s > 0 ? -.002 : .007, .071), b = new THREE.SphereGeometry(s > 0 ? .0115 : .0145, 18, 14); add(e, b, eyeM); add(e, new THREE.SphereGeometry(.0042, 8, 8), pup, 0, s > 0 ? -.004 : 0, s > 0 ? .0088 : .0123); R.eyes.push(e); }
-  R.hair = hairMesh(); R.hairG = G(R.head, 0, .012, -.004); R.hairG.add(R.hair);
+  R.hair = hairMesh(); R.hair.userData.jaw = jaw; R.hairG = G(R.head, 0, .012, -.004); R.hairG.add(R.hair);
   R.arms = [-1, 1].map(s => {
     const sh = G(R.chest, s * .16, .235, 0), up = limb(sh, pale, .034, .028, .27), el = G(sh, 0, -.27, 0), lo = limb(el, pale, .026, .018, .26), wr = G(el, 0, -.26, 0), hd = hand(wr, pale, 1.65);
     const sl = drape(.34, [[0, .06], [.5, .085], [1, .125]], { folds: 6, depth: .1, flat: .55, seed: s, rows: 10, seg: 40 }); add(sh, sl, cl, 0, -.17, 0);
@@ -154,6 +155,14 @@ export function makeAvatar(T, slot) {
   };
 }
 
+/** What touches the lens when she has you: a curtain of wet hair, and a hand. */
+export function makeLens(ghost) {
+  const root = new THREE.Group(), P = [], I = [], r = i => { const v = Math.sin(i * 57.3 + 4) * 43758.5; return v - Math.floor(v); }; root.visible = false;
+  for (let s = 0; s < 210; s++) { let x = (r(s) - .5) * .74; if (Math.abs(x) < .075 && r(s + 300) > .16) x += Math.sign(x || 1) * .09; const w = .0012 + r(s + 500) * .0042, len = .34 + r(s + 700) * .34, bend = (r(s + 900) - .5) * .09 - x * .12, z = -.19 - r(s + 1100) * .035; for (let k = 0; k <= 8; k++) { const t = k / 8, b = P.length / 3, cx = x + bend * t * t + Math.sin(t * 7 + s) * .004, ww = w * (1 - t * .8); P.push(cx - ww, .27 - t * len, z, cx + ww, .27 - t * len, z); if (k) I.push(b - 2, b, b - 1, b - 1, b, b + 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const hair = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x030405, side: THREE.DoubleSide, fog: false })); hair.frustumCulled = false; hair.renderOrder = 3; root.add(hair);
+  const pale = new THREE.MeshPhysicalMaterial({ color: 0x8f9a98, roughness: .42, clearcoat: .5, emissive: 0x1c282e, emissiveIntensity: .35 }), arm = G(root), h = hand(arm, pale, 1.75); const fore = limb(arm, pale, .024, .03, -.3); fore.position.y = .0; arm.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = false; } });
+  return { root, hair, hand: arm, fingers: h.f };
+}
 /** Your own sleeve, hand, pole and lantern. Rides the camera with spring inertia. */
 export function makeHands(T) {
   const root = new THREE.Group(), skin = new THREE.MeshPhysicalMaterial({ color: 0x7a5540, roughness: .72, sheen: .4, sheenColor: new THREE.Color(.5, .2, .1), emissive: 0x6b3a20, emissiveIntensity: .12 }), wood = new THREE.MeshStandardMaterial({ map: T.beam.map, normalMap: T.beam.normalMap, roughness: .5 }), cl = fabric(T, 0x39465c, { sheen: 0, normalScale: new THREE.Vector2(.25, .25), roughness: 1, roughnessMap: null, emissive: 0x4a4038, emissiveMap: T.cloth.map, emissiveIntensity: .8 }), g = G(root, .27, -.215, -.42);
