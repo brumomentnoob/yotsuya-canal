@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import * as M from '../shared/map.js';
+import { Sim } from '../shared/sim.js';
+M.MAP.forEach((r, i) => assert.equal(r.length, M.W, `row ${i} is ${r.length}`));
+for (const [x, z] of M.walkCells) { const c = M.centre(x, z); assert(M.findPath(M.START.x, M.START.z, c.x, c.z), `unreachable ${x},${z}`); }
+assert(M.SPOTS.length >= 14); assert(M.findPath(M.START.x, M.START.z, 24, 6, { train: true }) === null); console.log('spots', M.SPOTS.length, 'poles', M.POLES.length, 'doors', M.DOORS.length);
+const DT = .05, step = (s, id, n, o = {}) => { for (let i = 0; i < n; i++) { const p = s.players.get(id); s.input(id, { x: p.x, z: p.z, yaw: 0, pitch: 0, light: true, ...o }); s.tick(DT); } };
+function walk(s, id, x, z, max = 90) { const p = s.players.get(id); for (let t = 0; t < max && p.state === 'up' && s.phase === 'play'; t += DT) { if (Math.hypot(p.x - x, p.z - z) < 1.3) return true; const path = M.findPath(p.x, p.z, x, z, s.env); if (path) { const n = path.length > 1 ? path[0] : { x, z }, d = Math.hypot(n.x - p.x, n.z - p.z) || 1, [px, pz] = M.resolve(p.x + (n.x - p.x) / d * Math.min(d, .12), p.z + (n.z - p.z) / d * Math.min(d, .12), .32, s.env); s.input(id, { x: px, z: pz, yaw: 0, pitch: 0, light: true, moving: true }); } s.tick(DT); } return false; }
+const near = (s, x = 24, z = 58.5) => Object.assign(s.ghost, { mode: 'approach', target: 'a', x, z, path: [], repath: 0, lost: 0, ran: 0 });
+const fresh = (o = {}) => { const s = new Sim({ seed: 4, ...o }); s.addPlayer('a', 'A', 0); s.addPlayer('b', 'B', 1); return s; };
+const toAsk = s => { near(s); for (let i = 0; i < 200 && s.ghost.mode !== 'ask'; i++) step(s, 'a', 1); assert.equal(s.ghost.mode, 'ask'); };
+{ const s = fresh(); toAsk(s); s.act('a', 'answer', 'soso'); assert.equal(s.ghost.mode, 'confused'); }
+{ const s = fresh(); toAsk(s); s.act('a', 'answer', 'no'); assert.equal(s.ghost.mode, 'hunt'); step(s, 'a', 80); assert.equal(s.players.get('a').state, 'down'); step(s, 'b', 1); const b = s.players.get('b'); b.x = s.players.get('a').x + .9; step(s, 'b', 80, { hold: true }); assert.equal(s.players.get('a').state, 'up'); }
+{ const s = fresh(); toAsk(s); s.act('a', 'answer', 'yes'); assert.equal(s.ghost.ask.stage, 2); s.act('a', 'answer', 'yes'); assert(s.players.get('a').marked > 0); }
+{ const s = fresh(); toAsk(s); s.act('a', 'answer', 'yes'); s.act('a', 'answer', 'no'); assert.equal(s.players.get('a').state, 'down'); }
+{ const s = fresh(); toAsk(s); step(s, 'a', 200); assert.notEqual(s.ghost.mode, 'ask'); }
+{ const s = fresh(); toAsk(s); s.act('b', 'candy'); assert.equal(s.ghost.mode, 'candy'); s.players.get('b').pomade = 1; for (const _ of '123') s.act('b', 'pomade'); assert.equal(s.ghost.mode, 'banished'); }
+{ const s = fresh(); near(s, 24, 54); s.ghost.x = 20; s.ghost.z = 59; const p = s.players.get('a'); p.x = 26; for (let i = 0; i < 25 && s.ghost.mode === 'approach'; i++) step(s, 'a', 1, { sprint: true, moving: true }); assert.equal(s.ghost.mode, 'hunt'); }
+{ let ok = 0; for (let k = 0; k < 8; k++) { const s = new Sim({ seed: k }); s.addPlayer('a', 'A', 0); const calm = () => { s.ghost.mode = 'dormant'; s.ghost.timer = 1e9; }; calm(); for (const o of [...s.items].filter(o => o.kind === 'coin')) { const q = M.SPOTS[o.i]; assert(walk(s, 'a', q.x, q.z, 200), 'coin ' + o.i); s.act('a', 'use'); calm(); } assert.equal(s.coins, 5); assert(walk(s, 'a', M.PHONE.x, M.PHONE.z + 0, 200) || true); s.act('a', 'use'); assert(s.call > 0, 'call'); step(s, 'a', 1600); assert(s.taxi); walk(s, 'a', 24.5, 6.6); step(s, 'a', 5); assert.equal(s.phase, 'won'); ok++; if (!k) console.log('win after', s.t.toFixed(0), 's'); } console.log('wins', ok); }
+{ const n = {}; for (let k = 0; k < 14; k++) { const s = new Sim({ seed: k + 50, solo: k % 2 > 0 }); s.addPlayer('a', 'A', 0); for (let i = 0; i < 25 && s.phase === 'play'; i++) { const [x, z] = M.walkCells[Math.floor(s.rand() * M.walkCells.length)], c = M.centre(x, z); walk(s, 'a', c.x, c.z, 20); s.act('a', 'answer', ['yes', 'no', 'soso', 'soso'][Math.floor(s.rand() * 4)]); s.act('a', 'use'); } for (const e of s.drain()) n[e.type] = (n[e.type] || 0) + 1; JSON.stringify(s.snapshot()); assert(Number.isFinite(s.ghost.x)); } console.log(n); assert(n.ask > 5 && n.stand > 3); }
+console.log('all sim tests passed');

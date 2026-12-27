@@ -1,0 +1,32 @@
+{
+  "name": "am-i-pretty",
+  "version": "1.0.0",
+  "description": "First-person co-op horror about the slit-mouthed woman, for PC and phone browsers",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "vite build",
+    "prestart": "vite build",
+    "start": "node server/index.js",
+    "prestart:https": "vite build",
+    "start:https": "node server/index.js --https",
+    "dev": "node server/dev.js",
+    "build:solo": "vite build --mode standalone",
+    "test": "node test/sim.test.js"
+  },
+  "dependencies": {
+    "@fontsource/zen-antique": "^6.0.0",
+    "@fontsource/zen-kaku-gothic-new": "^6.0.0",
+    "express": "^5.3.0",
+    "qrcode": "^1.5.4",
+    "selfsigned": "^5.5.0",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
+    "three": "^0.188.0",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}
