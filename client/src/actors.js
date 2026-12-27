@@ -62,15 +62,15 @@ function hairMesh() {
       const t = k / SEG, ln = t * len, over = Math.min(1, ln / .12), R = 1 + .13 * over; // over the skull, then straight down
       const el2 = el * (1 - over), x = Math.sin(a) * Math.cos(el2) * .088 * R + Math.sin(a) * ln * .05, z = Math.cos(a) * Math.cos(el2) * .103 * R + Math.cos(a) * ln * .03, y = Math.sin(el2) * .125 * R - Math.max(0, ln - .1);
       const cl = Math.sin(t * 9 + ph) * wav * t, w = w0 * (1 - t * .75), tx = Math.cos(a), tz = -Math.sin(a), b = P.length / 3;
-      for (const e of [-1, 1]) { P.push(x + tx * (w * e + cl), y, z + tz * (w * e + cl)); N.push(Math.sin(a), .25, Math.cos(a)); A.push(Math.max(0, ln - .1), ph); }
+      for (const e of [-1, 1]) { P.push(x + tx * (w * e + cl), y, z + tz * (w * e + cl)); N.push(Math.sin(a), .25, Math.cos(a)); A.push(Math.max(0, ln - .1), ph, Math.cos(a) > .25 && Math.abs(off) < .75 ? Math.sign(off) * (.8 - Math.abs(off)) * over : 0); }
       if (k) I.push(b - 2, b, b - 1, b - 1, b, b + 1);
     }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('hang', new THREE.Float32BufferAttribute(A, 2)); g.setIndex(I);
-  const m = new THREE.MeshPhysicalMaterial({ color: 0x050506, roughness: .5, clearcoat: .22, clearcoatRoughness: .4, side: THREE.DoubleSide }), un = { uLag: { value: new THREE.Vector3() } };
-  m.onBeforeCompile = s => { s.uniforms.uTime = U.uTime; s.uniforms.uLag = un.uLag; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 hang; uniform float uTime; uniform vec3 uLag;').replace('#include <begin_vertex>', `#include <begin_vertex>
-    float hk=hang.x*hang.x; transformed+=uLag*hk*1.5; transformed.x+=sin(uTime*1.7+hang.y+hang.x*6.)*.035*hang.x; transformed.z+=cos(uTime*1.3+hang.y*2.+hang.x*5.)*.03*hang.x;`); };
-  const o = new THREE.Mesh(g, m); o.castShadow = true; o.frustumCulled = false; o.userData.lag = un.uLag.value; return o;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('hang', new THREE.Float32BufferAttribute(A, 3)); g.setIndex(I);
+  const m = new THREE.MeshPhysicalMaterial({ color: 0x050506, roughness: .5, clearcoat: .22, clearcoatRoughness: .4, side: THREE.DoubleSide }), un = { uLag: { value: new THREE.Vector3() }, uPart: { value: 0 } };
+  m.onBeforeCompile = s => { s.uniforms.uTime = U.uTime; s.uniforms.uLag = un.uLag; s.uniforms.uPart = un.uPart; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 hang; uniform float uTime; uniform vec3 uLag; uniform float uPart;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    float hk=hang.x*hang.x; transformed.x+=uPart*hang.z*.075*(1.-smoothstep(.17,.32,hang.x)); transformed+=uLag*hk*1.5; transformed.x+=sin(uTime*1.7+hang.y+hang.x*6.)*.035*hang.x; transformed.z+=cos(uTime*1.3+hang.y*2.+hang.x*5.)*.03*hang.x;`); };
+  const o = new THREE.Mesh(g, m); o.castShadow = true; o.frustumCulled = false; o.userData.lag = un.uLag.value; o.userData.part = un.uPart; return o;
 }
 function dissolve(mat, y0, y1) { // the dead have no feet: the hem frays into mist
   mat.onBeforeCompile = s => { s.uniforms.uNoise = U.uNoise; s.uniforms.uTime = U.uTime; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP=position;');
@@ -88,7 +88,7 @@ export function makeOnryo(T) {
   add(R.chest, drape(.42, [[0, .075], [.12, .16], [.35, .185], [1, .16]], { folds: 7, depth: .05, seed: 5, rows: 14 }), cl, 0, .1, 0);
   const sash = new THREE.CylinderGeometry(.166, .176, .1, 32, 1, true); sash.scale(1, 1, .76); add(R.chest, sash, fabric(T, 0x6d6a60), 0, -.09, 0);
   for (const s of [-1, 1]) { const e = add(R.chest, new THREE.BoxGeometry(.05, .4, .014), cl, s * .045, .12, .118); e.rotation.set(-.12, s * .25, s * .3); } // collar crossed the wrong way, as for burial
-  R.neck = G(R.chest, 0, .3, .01); limb(R.neck, pale, .036, .044, -.13); R.head = G(R.neck, 0, .2, .015);
+  R.neck = G(R.chest, 0, .3, .01); limb(R.neck, pale, .036, .044, -.13); limb(R.neck, pale, .044, .062, .17); R.head = G(R.neck, 0, .2, .015);
   add(R.head, faceGeo(), skin);
   const eyeM = new THREE.MeshPhysicalMaterial({ color: 0xb8b7a6, roughness: .12, clearcoat: 1, emissive: 0x6a7470, emissiveIntensity: .35 }), pup = new THREE.MeshBasicMaterial({ color: 0x030202 }); R.eyes = [];
   for (const s of [-1, 1]) { const e = G(R.head, s * .031, s > 0 ? -.002 : .007, .071), b = new THREE.SphereGeometry(s > 0 ? .0115 : .0145, 18, 14); add(e, b, eyeM); add(e, new THREE.SphereGeometry(.0042, 8, 8), pup, 0, s > 0 ? -.004 : 0, s > 0 ? .0088 : .0123); R.eyes.push(e); }
@@ -101,7 +101,9 @@ export function makeOnryo(T) {
   R.light = new THREE.PointLight(0x7fb4c4, 0, 5, 2); R.light.position.set(0, 1.5, .5); root.add(R.light);
   root.visible = false; const st = { twitch: 0, tw: new THREE.Vector3(), lastX: 0, lastZ: 0, pose: 0 };
   return {
-    root, R,
+    root, R, st,
+    /** snap straight into the lunge, hair thrown back off her eyes */
+    strike() { st.pose = 1; st.tw.set(0, 0, 0); st.twitch = .25; R.hair.userData.lag.set(0, 0, 0); },
     /** mode drives the posture; `time` is quantised so she moves like missing frames */
     update(dt, time, mode, near) {
       const hunt = mode === 'hunt' || mode === 'scare', tq = Math.floor(time * (hunt ? 11 : 7)) / (hunt ? 11 : 7), s = (f, p = 0) => Math.sin(tq * f + p);
@@ -110,10 +112,12 @@ export function makeOnryo(T) {
       body.position.y = .02 + s(1.4) * .025; body.rotation.set(.05 + h * .2, s(.9) * .04, s(.7) * .05); R.chest.rotation.set(.16 + h * .28 + s(1.1) * .03 + (feast ? .6 : 0), s(1.3) * .06, .07 + s(.8) * .05);
       R.neck.rotation.set(-.05 - h * .3, 0, .16 + h * .22); R.head.rotation.set(.2 - h * .28 + st.tw.x, st.tw.y * .6, .24 + st.tw.z + s(.6) * .05);
       R.hairG.rotation.set(-(R.head.rotation.x + R.neck.rotation.x + R.chest.rotation.x) * .75, 0, -(R.head.rotation.z + R.neck.rotation.z) * .8);
+      R.hair.userData.part.value = mode === 'scare' ? 1 : 0;
+      if (mode === 'scare') { R.head.rotation.x = -(body.rotation.x + R.chest.rotation.x + R.neck.rotation.x) - .06 + st.tw.x * .3; R.head.rotation.z = -.12 + st.tw.z * .4; R.hairG.rotation.set(-.12, 0, .04); } // chin up, so you get all of her face
       for (const a of R.arms) { const o = a.s > 0 ? 1.3 : 0; a.sh.rotation.set(-.55 - h * .95 + s(1.2, o) * .08 + (a.s < 0 ? .12 : 0), 0, a.s * (.16 + s(.9, o) * .03)); a.el.rotation.set(-.75 + h * .35 + s(1.5, o) * .07, 0, 0); a.wr.rotation.set(1.15 - h * 1.0 + s(2.1, o) * .1, 0, a.s * .15); a.f.forEach(([p, q], i) => { const c = i === 4 ? .2 : .16 + h * .22 + Math.max(0, s(3.3, i + o)) * .3; p.rotation.x = c * (h > .5 ? -.7 : -.6); q.rotation.x = -c - .2; }); }
       const vx = (root.position.x - st.lastX) / Math.max(dt, .001), vz = (root.position.z - st.lastZ) / Math.max(dt, .001); st.lastX = root.position.x; st.lastZ = root.position.z;
-      const c = Math.cos(root.rotation.y), sn = Math.sin(root.rotation.y), lx = -(vx * c - vz * sn), lz = -(vx * sn + vz * c); R.hair.userData.lag.lerp(new THREE.Vector3(THREE.MathUtils.clamp(lx, -2, 2) * .06, 0, THREE.MathUtils.clamp(lz, -2, 2) * .06), Math.min(1, dt * 4));
-      R.light.intensity = mode === 'scare' ? .8 + s(23) * .3 : near ? .55 + s(9) * .15 : 0; R.hairG.position.z = mode === 'scare' ? -.018 : -.004; for (const e of R.eyes) e.rotation.set(s(7) * .04, s(5) * .08, 0);
+      const c = Math.cos(root.rotation.y), sn = Math.sin(root.rotation.y), lx = -(vx * c - vz * sn), lz = -(vx * sn + vz * c); R.hair.userData.lag.lerp(Math.hypot(vx, vz) > 18 ? new THREE.Vector3() : new THREE.Vector3(THREE.MathUtils.clamp(lx, -2, 2) * .06, 0, THREE.MathUtils.clamp(lz, -2, 2) * .06), Math.min(1, dt * 4));
+      R.light.intensity = mode === 'scare' ? .8 + s(23) * .3 : near ? .55 + s(9) * .15 : 0; R.hairG.position.z = mode === 'scare' ? -.03 : -.004; for (const e of R.eyes) e.rotation.set(s(7) * .04, s(5) * .08, 0);
     },
   };
 }
