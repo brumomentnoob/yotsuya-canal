@@ -83,7 +83,7 @@ Voice connects players directly, using only a public STUN server, so it may fail
 
 ## Her voice
 
-She mutters as she wanders, calls to you when she appears, and answers what you do. The voice comes from where she stands, so it tells you which way not to go. Subtitles can be turned off in Settings. The words and timings are in `shared/voice.js`, the recording in `client/src/voice/her.mp3`. It was made with the open Kokoro speech model (Apache 2.0 licence); no real person was recorded for this game.
+She speaks Japanese, with English subtitles. She mutters as she wanders, calls to you when she appears, and answers what you do. The voice comes from where she stands, so it tells you which way not to go. Subtitles can be turned off in Settings. The words and timings are in `shared/voice.js`, the recording in `client/src/voice/her.mp3`. It was made with the open Kokoro speech model (Apache 2.0 licence); no real person was recorded for this game.
 
 ## Graphics
 
