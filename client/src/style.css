@@ -77,3 +77,6 @@ body:has(#ask:not([hidden])) #touch, body:has(#ask:not([hidden])) #her, body:has
 #touch .pad #bPomade { font-size: 12px; } #her { font-family: var(--title); }
 @media (max-width: 560px) { .jp { font-size: 34px; } #ask { bottom: calc(14% + var(--b)); } }
 @media (max-height: 480px) { .jp { font-size: 27px; padding: 6px 5px; } h1 { font-size: 34px; } #ask { bottom: calc(4% + var(--b)); gap: 4px; } #askJp { font-size: 32px; } #askEn { font-size: 16px; } #answers button { min-height: 50px; } .touch #pocket { top: calc(70px + var(--t)); } .touch #say { top: calc(66px + var(--t)); } #bCandy { bottom: calc(150px + var(--b)); } #bPomade { bottom: calc(174px + var(--b)); } #bTalk { bottom: calc(26px + var(--b)); right: calc(188px + var(--r)); } }
+
+#site { font-size: 16px; } a { color: var(--flame); } .more { display: flex; justify-content: space-between; align-items: center; gap: 14px; } .more button { background: none; } .more a { padding: 12px 0; font-size: 15px; }
+@media (max-height: 480px) { #entry { grid-template-columns: 1fr 1fr; } #entry > .name, #entry > #note, #entry > #site, #entry > #online { grid-column: 1 / -1; } }

@@ -22,12 +22,13 @@ export class RemoteSession {
   }
   constructor(s, h) {
     this.s = s; this.h = h; this.solo = false; this.id = s.id; this.code = null; this.name = '';
-    s.on('lobby', m => { this.lobby = m; h.lobby(m); this.voice?.sync(m); }); s.on('begin', m => h.begin(m)); s.on('s', m => h.snap(m)); s.on('ev', e => h.event(e)); s.on('gone', id => { h.gone(id); this.voice?.drop(id); }); s.on('sig', m => this.voice?.signal(m));
+    s.on('lobby', m => { this.lobby = m; h.lobby(m); this.voice?.sync(m); }); s.on('begin', m => h.begin(m)); s.on('s', m => h.snap(m)); s.on('ev', e => h.event(e)); s.on('idle', () => { this.code = null; h.idle(); }); s.on('gone', id => { h.gone(id); this.voice?.drop(id); }); s.on('sig', m => this.voice?.signal(m));
     s.on('disconnect', () => h.link(false));
     s.on('connect', async () => { this.id = s.id; if (!this.code) return; this.voice?.reset(); const r = await this.join(this.code, this.name); h.link(!!r.ok, r); }); // e.g. a phone that went to sleep
   }
   ask(ev, m) { return new Promise(r => { this.s.timeout(5000).emit(ev, m, (e, a) => r(e ? { ok: false, error: 'The server did not answer.' } : a)); }); }
   async enter(ev, m) { const r = await this.ask(ev, m); if (r.ok) { this.code = r.code; this.id = r.id; this.name = m.name; } return r; }
+  quick() { return this.enter('quick', { name: '' }); }
   create(name) { return this.enter('create', { name }); }
   join(code, name) { return this.enter('join', { code, name }); }
   start() { this.s.emit('start', {}); }

@@ -7,6 +7,11 @@
 <meta property="og:title" content="Am I Pretty?">
 <meta property="og:description" content="She will ask you one question. Be careful how you answer.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://am-i-pretty.onrender.com">
+<meta property="og:image" content="https://am-i-pretty.onrender.com/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#06090c">
 <meta name="mobile-web-app-capable" content="yes">
@@ -76,13 +81,16 @@
     </div>
     <div id="entry" hidden>
       <label class="name">Your name <input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Traveller"></label>
+      <button id="quick" class="primary" hidden>Play with anyone</button>
       <div id="online">
-        <button id="create" class="primary">Create room</button>
+        <button id="create">Play with friends</button>
         <form id="joinForm"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Room code"><button>Join</button></form>
       </div>
       <button id="solo">Walk home alone</button>
       <p id="note" role="status"></p>
+      <p id="site" hidden>To play with friends or strangers, open <a href="https://am-i-pretty.onrender.com" target="_blank" rel="noopener">am-i-pretty.onrender.com</a> in Safari or Chrome.</p>
       <nav><button data-open="rules">What they say about her</button><button data-open="settings">Settings</button></nav>
+      <div class="more"><button id="shareIt">Share this game</button><a href="https://yotsuya-canal.onrender.com" target="_blank" rel="noopener">Also play Yotsuya Canal</a></div>
     </div>
   </section>
 
@@ -130,6 +138,7 @@
   <section id="end" hidden>
     <h2 id="endTitle"></h2><p id="endText"></p>
     <button id="again" class="primary">Try again tomorrow night</button><p id="endWait" hidden>Waiting for the host.</p>
+    <button id="shareEnd">Dare a friend to try</button>
     <button id="home">Back to the start</button>
   </section>
 </main>
