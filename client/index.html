@@ -52,6 +52,18 @@
   <section id="title">
     <header><p class="jp" aria-hidden="true">四谷堀</p><div><h1>Yotsuya Canal</h1><p class="lede">Five ofuda will open the torii. She walks the water between you and them. Do not meet her eyes.</p></div></header>
     <div id="load"><span id="loadText">Lighting the lantern</span><i><b id="loadBar"></b></i></div>
+    <div id="fail" hidden>
+      <h2>The lantern will not light</h2>
+      <p id="failWhy"></p>
+      <ul id="failHelp">
+        <li>Open this address in Safari or Chrome itself, not inside another app or a remote browser.</li>
+        <li>On a computer, turn on "graphics acceleration" in the browser's settings, then restart it.</li>
+        <li>Update the browser. iPhones and iPads need iOS 15 or newer.</li>
+      </ul>
+      <p id="failUrl"></p>
+      <nav><button id="retry" class="primary">Try again</button><button id="failCopy">Copy address</button></nav>
+      <p id="failDetail"></p>
+    </div>
     <div id="entry" hidden>
       <label class="name">Your name <input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Traveller"></label>
       <div id="online">

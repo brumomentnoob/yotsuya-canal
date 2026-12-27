@@ -20,15 +20,27 @@ let auto = isTouch() || (navigator.hardwareConcurrency || 8) < 4 ? 'mobile' : 'h
 const quality = () => opt.q === 'auto' ? auto : opt.q;
 
 // ---------- engine ----------
-const canvas = $('view'), sound = new Sound();
+let canvas = $('view'); const sound = new Sound();
 let renderer, scene, cam, post, world, T, M, ghost, hands, parts, mist, input, lamp, moon, pool = [], mates = new Map(), net = null, remote = null;
 const ofuda = new Map();
 const me = { x: 24, z: 33, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, stamina: 1, winded: false, lantern: true, bob: 0, speed: 0, dread: 0, state: 'up', step: 0, roll: 0, fall: 0 };
 const fx = { dread: 0, near: 0, glitch: 0, blur: 1, trail: 0, flash: 0, eye: 1 };
 let mode = 'boot', snap = null, buf = [], shake = 0, scare = 0, beto = null, burnAge = 99, time = 0, sendIn = 0, sayT = 0, marks = [], frames = [], spect = 0, endT = 0, glitchT = 0, lastMoonX = 1e9, shadowTick = 0, doorSound = 0;
 
+/** Some devices refuse the first request for 3D (busy GPU, low memory, power saving). Ask again, more gently. */
+async function openRenderer() {
+  let last; for (const [i, powerPreference] of ['high-performance', 'default', 'low-power', 'default'].entries()) {
+    if (i) { await new Promise(r => setTimeout(r, 350 * i)); const c = canvas.cloneNode(); canvas.replaceWith(c); canvas = c; } // a refused canvas cannot be reused
+    try { const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference, failIfMajorPerformanceCaveat: false }); if (i) auto = 'mobile'; return r; } catch (e) { last = e; }
+  }
+  throw Object.assign(last, { no3d: true });
+}
+function cannotStart(e) {
+  console.error(e); $('load').hidden = $('entry').hidden = true; $('fail').hidden = false; $('failWhy').textContent = e.no3d ? 'This browser has 3D graphics (WebGL 2) switched off or missing, so the game cannot draw.' : 'Something went wrong while the district was being built.'; $('failHelp').hidden = !e.no3d; $('failUrl').textContent = location.href; $('failDetail').textContent = e.message;
+  $('retry').onclick = () => location.reload(); $('failCopy').onclick = async () => { try { await navigator.clipboard.writeText(location.href); $('failCopy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('failUrl')); } };
+}
 async function boot() {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  renderer = await openRenderer(); canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); renderer.setAnimationLoop(null); input?.setActive(false); document.body.classList.remove('play'); $('hud').hidden = $('touch').hidden = true; show('title'); cannotStart(new Error('The graphics chip dropped the game. Try again to restart it.')); }); renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   let n = 0; const step = async t => { $('loadText').textContent = t; $('loadBar').style.width = ++n / 14 * 100 + '%'; await new Promise(r => setTimeout(r)); };
   await step('Lighting the lantern'); T = await makeTextures(quality() === 'high' ? 512 : 256, step); M = makeMaterials(T); U.uNoise.value = T.noise;
@@ -231,4 +243,4 @@ function drawHud(dt) {
   $('stamina').style.opacity = me.stamina < .99 ? .8 : 0; const st = $('stamina').firstElementChild; st.style.width = me.stamina * 100 + '%'; st.style.background = me.winded ? '#c4573f' : ''; const h = 8 + 52 * (1 - fx.dread), [b, f] = $('candle').children; b.style.height = h + 'px'; f.style.bottom = h - 2 + 'px'; f.style.transform = `scale(${1 + Math.sin(time * 13) * .07},${1 + Math.sin(time * 9) * .1}) rotate(${Math.sin(time * 7) * (3 + fx.dread * 16)}deg)`;
   for (const m of marks) { m.t -= dt; const q = m.mine ? null : mates.get(m.id); if (m.mine) { m.el.style.left = '50%'; m.el.style.top = '78%'; } else { V.set(q?.x ?? m.x, 2.05, q?.z ?? m.z).project(cam); let x = V.x, y = V.y; if (V.z > 1) { x = -Math.sign(x) * .9; y = -.1; } m.el.style.left = clamp((x * .5 + .5) * 100, 9, 91) + '%'; m.el.style.top = clamp((.5 - y * .5) * 100, 14, 80) + '%'; } m.el.style.opacity = Math.min(1, m.t); if (m.t <= 0) m.el.remove(); } marks = marks.filter(m => m.t > 0);
 }
-boot().catch(e => { console.error(e); $('loadText').textContent = 'This browser could not start the game. It needs WebGL 2: ' + e.message; });
+boot().catch(cannotStart);
