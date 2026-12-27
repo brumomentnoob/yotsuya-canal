@@ -1,0 +1,300 @@
+// Authoritative rules. The server runs one Sim per room; solo play runs one in the browser.
+import {
+  CELL, START, GATE_X, GATE_Z, SEALS_NEEDED, OFUDA_CELLS, ofudaPose, walkCells, centre,
+  tileAt, canStand, resolve, lineOfSight, findPath,
+} from './map.js';
+
+export const RULES = {
+  walk: 2.5, sprint: 4.3, radius: 0.32, reach: 1.9,
+  graceSeconds: 28, reviveSeconds: 3.2, bleedSeconds: 55, wardRange: 11, wardSeconds: 15,
+};
+export const PINGS = ['here', 'run', 'quiet'];
+const TAU = Math.PI * 2;
+const wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const r2 = v => Math.round(v * 100) / 100;
+
+export class Sim {
+  constructor({ solo = false, seed = (Math.random() * 2 ** 32) >>> 0 } = {}) {
+    this.solo = solo; this.rng = seed; this.t = 0; this.phase = 'play';
+    this.players = new Map(); this.events = [];
+    this.held = 0; this.seals = 0; this.gateOpen = false;
+    this.ofuda = [];
+    for (let i = 0; i < SEALS_NEEDED; i++) this.placeOfuda();
+    this.ghost = { x: 24, z: 28, yaw: 0, mode: 'dormant', timer: RULES.graceSeconds, target: null, path: [], repath: 0, notice: 0, calm: 0, lost: 0, lonely: 0 };
+  }
+  rand() { // mulberry32
+    let t = this.rng = (this.rng + 0x6D2B79F5) >>> 0;
+    t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 2 ** 32;
+  }
+  emit(type, data = {}) { this.events.push({ type, ...data }); }
+  drain() { const e = this.events; this.events = []; return e; }
+  placeOfuda() {
+    const used = this.ofuda.map(o => o.i);
+    let best = -1, score = -1;
+    for (let k = 0; k < 6; k++) { // best of a few random draws keeps them spread out
+      const i = Math.floor(this.rand() * OFUDA_CELLS.length);
+      if (used.includes(i)) continue;
+      const p = ofudaPose(i);
+      let s = Math.min(20, ...this.ofuda.map(o => dist(o, p)), ...[...this.players.values()].map(q => dist(q, p)));
+      if (s > score) { score = s; best = i; }
+    }
+    if (best < 0) best = OFUDA_CELLS.findIndex((_, i) => !used.includes(i));
+    this.ofuda.push({ i: best, ...ofudaPose(best) });
+  }
+
+  // ---- players ----
+  addPlayer(id, name, slot) {
+    const x = START.x - 1.8 + slot * 1.2;
+    this.players.set(id, {
+      id, name, slot, x, z: START.z, yaw: 0, pitch: 0, lantern: true, sprint: false, moving: false, hold: false,
+      dread: 0, state: 'up', bleed: 0, revive: 0, lastIn: this.t, beto: null, betoIn: 50 + this.rand() * 30, stillFor: 0, gaze: 0,
+    });
+  }
+  removePlayer(id) {
+    this.players.delete(id);
+    if (this.ghost.target === id) this.calmDown();
+  }
+  up() { return [...this.players.values()].filter(p => p.state === 'up'); }
+
+  /** Clients predict their own movement; the sim only accepts steps a body could have made. */
+  input(id, m) {
+    const p = this.players.get(id);
+    if (!p || ![m.x, m.z, m.yaw, m.pitch].every(Number.isFinite)) return;
+    p.yaw = wrap(m.yaw); p.pitch = clamp(m.pitch, -1.5, 1.5);
+    p.hold = !!m.hold;
+    if (p.state !== 'up') { p.lastIn = this.t; return; }
+    if (p.lantern !== !!m.lantern) { p.lantern = !!m.lantern; this.emit('lantern', { id, on: p.lantern, x: p.x, z: p.z }); }
+    p.sprint = !!m.sprint && !!m.moving; p.moving = !!m.moving;
+    const limit = RULES.sprint * 1.25 * Math.min(1, this.t - p.lastIn) + 0.45;
+    const [rx, rz] = resolve(m.x, m.z, RULES.radius - .04, this.gateOpen);
+    if (Math.hypot(rx - p.x, rz - p.z) > limit || !canStand(tileAt(rx, rz), this.gateOpen)) this.emit('correct', { id, x: p.x, z: p.z });
+    else { p.x = rx; p.z = rz; }
+    p.lastIn = this.t;
+  }
+
+  act(id, type, arg) {
+    const p = this.players.get(id);
+    if (!p || this.phase !== 'play') return;
+    if (type === 'ping') { if (PINGS.includes(arg) && p.state !== 'taken') this.emit('ping', { id, kind: arg, x: p.x, z: p.z }); return; }
+    if (p.state !== 'up') return;
+    if (type === 'burn') return this.burn(p);
+    if (type !== 'use') return;
+    const i = this.ofuda.findIndex(o => dist(o, p) < RULES.reach);
+    if (i >= 0) {
+      const o = this.ofuda.splice(i, 1)[0];
+      this.held++; p.dread = Math.max(0, p.dread - 12);
+      this.emit('pickup', { id, x: o.x, z: o.z, held: this.held });
+      if (this.ghost.mode === 'dormant') this.ghost.timer = Math.min(this.ghost.timer, 6);
+    } else if (Math.abs(p.x - GATE_X) < 4 && p.z < GATE_Z + 3 && this.held > 0 && !this.gateOpen) {
+      this.seals += this.held; this.held = 0;
+      this.emit('seal', { id, seals: this.seals });
+      if (this.seals >= SEALS_NEEDED) { this.gateOpen = true; this.emit('gate'); }
+    } else if (this.held > 0 && this.near(p, RULES.wardRange)) this.burn(p);
+  }
+  near(p, r) { const m = this.ghost.mode; return m !== 'dormant' && m !== 'banished' && dist(this.ghost, p) < r; }
+  burn(p) {
+    if (this.held < 1) return this.emit('tell', { id: p.id, msg: 'You carry no ofuda to burn.' });
+    if (!this.near(p, RULES.wardRange)) return this.emit('tell', { id: p.id, msg: 'She is not close enough. Do not waste it.' });
+    this.held--; this.placeOfuda();
+    this.emit('burn', { id: p.id, x: p.x, z: p.z });
+    this.banish(RULES.wardSeconds);
+  }
+  banish(s) {
+    const g = this.ghost;
+    this.emit('banished', { x: g.x, z: g.z });
+    g.mode = 'banished'; g.timer = s; g.target = null; g.notice = 0; g.path = [];
+  }
+  down(p, why) {
+    if (p.state !== 'up') return;
+    if (this.solo && this.held > 0) { // alone, a carried ofuda burns itself for you
+      this.held--; this.placeOfuda(); p.dread = 45;
+      this.emit('selfward', { id: p.id, x: p.x, z: p.z, why });
+      return this.banish(RULES.wardSeconds - 3);
+    }
+    p.state = 'down'; p.bleed = RULES.bleedSeconds; p.revive = 0; p.moving = p.sprint = false; p.beto = null;
+    this.emit('down', { id: p.id, why, x: p.x, z: p.z });
+    if (why === 'caught') { const g = this.ghost; g.mode = 'feast'; g.timer = 5; g.target = null; g.path = []; }
+  }
+
+  // ---- step ----
+  tick(dt) {
+    if (this.phase !== 'play') return;
+    this.t += dt;
+    for (const p of this.players.values()) this.tickPlayer(p, dt);
+    this.tickGhost(dt);
+    const alive = [...this.players.values()].filter(p => p.state !== 'taken'), up = alive.filter(p => p.state === 'up');
+    if (this.players.size && !up.length) { this.phase = 'lost'; this.emit('lost'); }
+    else if (this.gateOpen && up.length && alive.every(p => p.state === 'up' && p.z < GATE_Z - 1.2)) {
+      this.phase = 'won'; this.emit('won', { saved: up.length, of: this.players.size });
+    }
+  }
+  tickPlayer(p, dt) {
+    if (p.state === 'taken') return;
+    if (p.state === 'down') {
+      const helper = this.up().find(q => q.hold && dist(p, q) < RULES.reach);
+      if (helper) {
+        p.revive += dt / RULES.reviveSeconds;
+        if (p.revive >= 1) {
+          p.state = 'up'; p.dread = 50; p.revive = 0;
+          this.emit('revive', { id: p.id, by: helper.id, x: p.x, z: p.z });
+          if (this.near(p, 8)) this.banish(8); // two hands clasped is also a ward
+        }
+      } else {
+        p.revive = Math.max(0, p.revive - dt * .5);
+        p.bleed -= dt;
+        if (p.bleed <= 0) { p.state = 'taken'; this.emit('taken', { id: p.id }); }
+      }
+      return;
+    }
+    const g = this.ghost, d = dist(p, g), shown = g.mode !== 'dormant' && g.mode !== 'banished';
+    const sees = shown && d < 19 && lineOfSight(p.x, p.z, g.x, g.z, this.gateOpen);
+    p.gaze = sees ? this.facing(p, g) : 0;
+    const looking = p.gaze > .93;
+    let rate = p.lantern ? -3.2 : .7;
+    if (this.up().some(q => q !== p && dist(p, q) < 5)) rate -= 1.4;
+    if (sees && d < 7) rate = Math.max(rate, 0) + 3.5;
+    if (looking) rate = 9 + 17 * (1 - d / 19);
+    p.dread = clamp(p.dread + rate * dt, 0, 100);
+    p.stillFor = p.moving ? 0 : p.stillFor + dt;
+    this.tickBeto(p, dt, shown && d < 14);
+    if (p.dread >= 100) this.down(p, 'dread');
+  }
+  /** cosine between where p looks and where o is */
+  facing(p, o) {
+    const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz) || 1;
+    return (-Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz) / d;
+  }
+  /** Betobeto-san: clogs that follow you. Stand aside and they pass. Never look back. */
+  tickBeto(p, dt, busy) {
+    if (!p.beto) {
+      p.betoIn -= dt;
+      if (p.betoIn > 0 || busy || !p.moving) return;
+      p.beto = { t: 0, yaw: p.yaw }; p.stillFor = 0;
+      return this.emit('beto', { id: p.id });
+    }
+    const b = p.beto; b.t += dt;
+    b.yaw = wrap(b.yaw + wrap(p.yaw - b.yaw) * Math.min(1, dt * .55));
+    if (Math.cos(p.yaw - b.yaw) < -.25) {
+      p.dread = clamp(p.dread + 22, 0, 97); this.emit('betoLook', { id: p.id });
+      if (this.ghost.mode === 'roam') { this.ghost.path = findPath(this.ghost.x, this.ghost.z, p.x, p.z, { water: true }) || []; }
+    } else if (p.stillFor > 2.2) { p.dread = Math.max(0, p.dread - 18); this.emit('betoPass', { id: p.id }); }
+    else if (b.t < 16) return;
+    else this.emit('betoEnd', { id: p.id });
+    p.beto = null; p.betoIn = 60 + this.rand() * 45;
+  }
+
+  // ---- the onryo ----
+  get anger() { return Math.min(1, (this.seals + this.held) / SEALS_NEEDED); }
+  calmDown() { const g = this.ghost; g.mode = 'roam'; g.target = null; g.notice = 0; g.calm = 0; g.path = []; g.lonely = 0; }
+  hunt(p) {
+    const g = this.ghost; g.mode = 'hunt'; g.target = p.id; g.calm = g.lost = g.repath = 0;
+    this.emit('hunt', { id: p.id, x: g.x, z: g.z });
+  }
+  /** Rise somewhere at range [a,b] from p; in sight but behind them if `seen`. */
+  manifest(p, a, b, seen) {
+    const c = [];
+    for (const [cx, cz] of walkCells) {
+      const q = centre(cx, cz), d = dist(q, p);
+      if (d < a || d > b || this.up().some(o => dist(o, q) < a)) continue;
+      if (seen && (!lineOfSight(p.x, p.z, q.x, q.z) || this.facing(p, q) > .6)) continue;
+      c.push(q);
+    }
+    if (!c.length) return false;
+    const q = c[Math.floor(this.rand() * c.length)];
+    Object.assign(this.ghost, { x: q.x, z: q.z, path: [] });
+    return true;
+  }
+  tickGhost(dt) {
+    const g = this.ghost, up = this.up();
+    if (!up.length) return;
+    const anyone = up[Math.floor(this.rand() * up.length)];
+    if (g.mode === 'dormant' || g.mode === 'banished' || g.mode === 'feast') {
+      if ((g.timer -= dt) > 0) return;
+      const first = g.mode === 'dormant';
+      this.manifest(anyone, 14, 30, false);
+      this.calmDown(); g.lonely = 8;
+      if (first) this.emit('bell');
+      return;
+    }
+    // who has caught her attention?
+    let best = null, bestN = 0;
+    if (g.mode !== 'hunt') for (const p of up) {
+      const d = dist(p, g), los = lineOfSight(g.x, g.z, p.x, p.z, this.gateOpen);
+      const stare = los && p.gaze > .93, range = (p.lantern ? 13 : 5.5) + this.anger * 3;
+      let n = 0;
+      if (los && d < range) n = (p.lantern ? .42 : .16) * (1 + this.anger) * (p.moving ? 1.2 : .7);
+      if (stare) n += .8;
+      if (p.sprint && d < 10) n += .35;
+      if (n > bestN) { bestN = n; best = p; }
+    }
+    if (g.mode === 'stalk') {
+      const w = this.players.get(g.target);
+      if (!w || w.state !== 'up') return this.calmDown();
+      g.yaw = Math.atan2(w.x - g.x, w.z - g.z);
+      if (w.gaze > .93) g.notice += dt * .75;
+      if (g.notice > 1 || dist(w, g) < 2.4) return this.hunt(w);
+      if ((g.timer -= dt) < 0) { this.emit('vanish', { x: g.x, z: g.z }); g.mode = 'banished'; g.timer = 9 - 4 * this.anger; g.target = null; }
+      return;
+    }
+    if (g.mode === 'roam') {
+      g.notice = clamp(g.notice + (best ? bestN : -.25) * dt, 0, 1);
+      if (g.notice >= 1) return this.hunt(best);
+      g.lonely += dt;
+      if (g.lonely > 20 - 9 * this.anger && !best) { // she stops walking, and simply appears
+        g.lonely = 0;
+        if (this.manifest(anyone, 7, 17, true)) {
+          g.mode = 'stalk'; g.timer = 9; g.target = anyone.id; g.notice = 0;
+          return this.emit('stalk', { id: anyone.id, x: g.x, z: g.z });
+        }
+      }
+      if (!g.path.length) {
+        let near = walkCells.filter(([cx, cz]) => { const d = dist(centre(cx, cz), anyone); return d > 2 && d < 16 - 7 * this.anger; });
+        const [cx, cz] = near[Math.floor(this.rand() * near.length)], q = centre(cx, cz);
+        g.path = findPath(g.x, g.z, q.x, q.z, { water: true, gateOpen: this.gateOpen }) || [];
+      }
+      return this.stride(dt, 1.35 + .7 * this.anger);
+    }
+    // hunt
+    const p = this.players.get(g.target);
+    if (!p || p.state !== 'up') return this.calmDown();
+    const d = dist(p, g), los = lineOfSight(g.x, g.z, p.x, p.z, this.gateOpen);
+    g.lost = los ? 0 : g.lost + dt;
+    const hidden = !p.lantern && !p.sprint && p.gaze < .7; // eyes averted, flame out, no running
+    g.calm = hidden ? g.calm + dt * (p.moving ? .7 : 1.2) : Math.max(0, g.calm - dt * 2);
+    if (g.calm > 3 || g.lost > 9) { this.emit('lostTrail', { id: p.id }); this.calmDown(); g.path = this.away(p); return; }
+    if ((g.repath -= dt) < 0) { g.repath = .35; g.path = findPath(g.x, g.z, p.x, p.z, { water: true, gateOpen: this.gateOpen }) || []; }
+    if (los && d < 2.6) g.path = [{ x: p.x, z: p.z }];
+    this.stride(dt, hidden ? .85 : 2.85 + .85 * this.anger);
+    if (dist(p, g) < .95) this.down(p, 'caught');
+  }
+  away(p) {
+    let far = null, fd = 0;
+    for (let i = 0; i < 12; i++) { const [cx, cz] = walkCells[Math.floor(this.rand() * walkCells.length)], q = centre(cx, cz), d = dist(q, p); if (d > fd) { fd = d; far = q; } }
+    return findPath(this.ghost.x, this.ghost.z, far.x, far.z, { water: true }) || [];
+  }
+  stride(dt, speed) {
+    const g = this.ghost; let left = speed * dt;
+    while (left > 0 && g.path.length) {
+      const n = g.path[0], dx = n.x - g.x, dz = n.z - g.z, d = Math.hypot(dx, dz);
+      if (d > .01) g.yaw = Math.atan2(dx, dz);
+      if (d <= left) { g.x = n.x; g.z = n.z; g.path.shift(); left -= d; }
+      else { g.x += dx / d * left; g.z += dz / d * left; left = 0; }
+    }
+  }
+
+  snapshot() {
+    const g = this.ghost, hid = g.mode === 'dormant' || g.mode === 'banished';
+    return {
+      t: r2(this.t), ph: this.phase, held: this.held, seals: this.seals, open: this.gateOpen,
+      of: this.ofuda.map(o => o.i),
+      g: hid ? null : { x: r2(g.x), z: r2(g.z), yaw: r2(g.yaw), m: g.mode, tg: g.target },
+      p: [...this.players.values()].map(p => ({
+        id: p.id, n: p.name, s: p.slot, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pt: r2(p.pitch), l: p.lantern ? 1 : 0,
+        sp: p.sprint ? 1 : 0, mv: p.moving ? 1 : 0, d: Math.round(p.dread), st: p.state, b: Math.ceil(p.bleed), rv: r2(p.revive),
+      })),
+    };
+  }
+}

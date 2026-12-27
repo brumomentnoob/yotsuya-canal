@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Yotsuya Canal</title>
+<meta name="description" content="A first-person Japanese ghost story for one to four players. Find five ofuda, unseal the torii, and do not meet her eyes. Plays in the browser on PC and phone.">
+<meta property="og:title" content="Yotsuya Canal">
+<meta property="og:description" content="A co-op Japanese horror game in your browser. Do not meet her eyes.">
+<meta property="og:type" content="website">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#06090c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2306090c'/%3E%3Cellipse cx='16' cy='17' rx='8' ry='9' fill='%23f0a558'/%3E%3Cpath d='M11 7h10v3H11zM11 24h10v3H11zM8 14h16M8 17h16M8 20h16' fill='%23000' stroke='%237a4a20'/%3E%3C/svg%3E">
+<script type="module" src="./src/main.js"></script>
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body class="boot">
+<canvas id="view" aria-label="Game view"></canvas>
+
+<div id="hud" hidden>
+  <div id="top"><ul id="mates"></ul><div id="seals" aria-label="Ofuda"></div></div>
+  <div id="goal"></div>
+  <div id="cross"></div>
+  <div id="prompt" hidden><kbd id="pkey">E</kbd><span id="ptext"></span><i id="pbar"></i></div>
+  <div id="say" role="status"></div>
+  <div id="stamina"><i></i></div>
+  <div id="candle" aria-label="Composure"><b></b><i></i></div>
+  <div id="marks"></div>
+  <div id="talk" hidden>Speaking</div>
+</div>
+
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <button id="bMenu" aria-label="Menu">Menu</button>
+  <div class="pad">
+    <button id="bUse" class="big">Use</button>
+    <button id="bRun">Run</button>
+    <button id="bLamp">Lantern</button>
+    <button id="bPing">Call</button>
+    <button id="bBurn">Burn</button>
+    <button id="bTalk" hidden>Talk</button>
+  </div>
+</div>
+
+<div id="wheel" hidden>
+  <button data-p="here">Over here</button><button data-p="run">Run</button><button data-p="quiet">Quiet</button>
+  <p>Call to the others</p>
+</div>
+
+<main id="menu">
+  <section id="title">
+    <header><p class="jp" aria-hidden="true">四谷堀</p><div><h1>Yotsuya Canal</h1><p class="lede">Five ofuda will open the torii. She walks the water between you and them. Do not meet her eyes.</p></div></header>
+    <div id="load"><span id="loadText">Lighting the lantern</span><i><b id="loadBar"></b></i></div>
+    <div id="entry" hidden>
+      <label class="name">Your name <input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Traveller"></label>
+      <div id="online">
+        <button id="create" class="primary">Create room</button>
+        <form id="joinForm"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Room code"><button>Join</button></form>
+      </div>
+      <button id="solo">Walk alone</button>
+      <p id="note" role="status"></p>
+      <nav><button data-open="rules">Old rules</button><button data-open="settings">Settings</button></nav>
+    </div>
+  </section>
+
+  <section id="room" hidden>
+    <h2>Room <b id="rcode"></b></h2>
+    <div class="share"><img id="qr" alt="QR code that opens this room on a phone" hidden><div><p id="shareHow">Send this link to your friends:</p><p id="link"></p><button id="copy">Copy link</button></div></div>
+    <ul id="party"></ul>
+    <button id="begin" class="primary">Enter the district</button><p id="wait" hidden>Waiting for the host to lead the way.</p>
+    <button id="leave">Leave room</button>
+  </section>
+
+  <section id="rules" hidden>
+    <h2>Old rules of the quarter</h2>
+    <dl>
+      <dt>Do not look at her</dt><dd>Your candle burns down fastest while she is in the middle of your view. Turn your face away and walk.</dd>
+      <dt>Put out the light</dt><dd>If she hunts you, snuff the lantern, look down or aside, and do not run. After a few breaths she forgets.</dd>
+      <dt>Water does not stop her</dt><dd>You need the bridges. She does not.</dd>
+      <dt>Footsteps behind you</dt><dd>Stand still and let them pass. Never turn round to see who it is.</dd>
+      <dt>Paper burns</dt><dd>Burning an ofuda drives her off for a while, but a new one must then be found. Seal them on the gate to keep them safe.</dd>
+      <dt>Nobody is left behind</dt><dd>Hold the use button beside a fallen friend. The gate counts everyone still breathing.</dd>
+    </dl>
+    <div id="keys"></div>
+    <button data-back>Back</button>
+  </section>
+
+  <section id="settings" hidden>
+    <h2>Settings</h2>
+    <label>Graphics <select id="sQ"><option value="auto">Automatic</option><option value="high">High</option><option value="mobile">Mobile / battery</option></select></label>
+    <label>Brightness <input id="sBright" type="range" min="0.6" max="2.6" step="0.1"></label>
+    <label>Look speed <input id="sLook" type="range" min="0.3" max="2.5" step="0.1"></label>
+    <label>Volume <input id="sVol" type="range" min="0" max="1" step="0.05"></label>
+    <label class="check"><input id="sCalm" type="checkbox"> Reduce flashes, glitches and shake</label>
+    <button data-back>Back</button>
+  </section>
+
+  <section id="pause" hidden>
+    <h2>Paused</h2><p id="pauseNote"></p>
+    <button id="resume" class="primary">Return</button>
+    <nav><button data-open="rules">Old rules</button><button data-open="settings">Settings</button></nav>
+    <button id="quit">Leave the district</button>
+  </section>
+
+  <section id="end" hidden>
+    <h2 id="endTitle"></h2><p id="endText"></p>
+    <button id="again" class="primary">Walk it again</button><p id="endWait" hidden>Waiting for the host.</p>
+    <button id="home">Back to the start</button>
+  </section>
+</main>
+</body>
+</html>

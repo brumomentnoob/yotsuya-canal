@@ -1,0 +1,45 @@
+// Headless checks: the map is sound, and a scripted player can win, lose, burn, revive.
+import assert from 'node:assert/strict';
+import * as M from '../shared/map.js';
+import { Sim } from '../shared/sim.js';
+
+M.MAP.forEach((r, i) => assert.equal(r.length, M.W, `row ${i} width ${r.length}`));
+for (const [cx, cz] of M.walkCells) { const c = M.centre(cx, cz); assert(M.findPath(M.START.x, M.START.z, c.x, c.z), `unreachable ${cx},${cz}`); }
+M.OFUDA_CELLS.forEach((c, i) => { assert(M.walkCells.some(w => w[0] === c[0] && w[1] === c[1]), 'ofuda cell ' + c); M.ofudaPose(i); });
+assert(M.findPath(18, 60, 24, 4, { gateOpen: false }) === null); assert(M.findPath(18, 60, 24, 4, { gateOpen: true }));
+
+const DT = 1 / 20;
+function walkTo(s, id, x, z, max = 60, opt = {}) {
+  const p = s.players.get(id); let path = M.findPath(p.x, p.z, x, z, { gateOpen: s.gateOpen }).concat({ x, z });
+  for (let t = 0; t < max && path.length && p.state === 'up'; t += DT) {
+    let left = 2.5 * DT, px = p.x, pz = p.z, yaw = p.yaw;
+    while (left > 0 && path.length) { const n = path[0], dx = n.x - px, dz = n.z - pz, d = Math.hypot(dx, dz); if (d > .01) yaw = Math.atan2(-dx, -dz); if (d <= left) { px = n.x; pz = n.z; left -= d; path.shift(); } else { px += dx / d * left; pz += dz / d * left; left = 0; } }
+    s.input(id, { x: px, z: pz, yaw, pitch: 0, lantern: true, moving: true, ...opt }); s.tick(DT);
+    if (path.length === 1 && Math.hypot(p.x - x, p.z - z) < .5) break;
+  }
+}
+// win, with the ghost kept asleep
+{ const s = new Sim({ seed: 7 }); s.addPlayer('a', 'A', 0); s.ghost.timer = 1e9;
+  const put = s.act.bind(s);
+  while (s.ofuda.length) { s.ghost.timer = 1e9; const o = s.ofuda[0]; const n = s.ofuda.length; walkTo(s, 'a', o.x, o.z); put('a', 'use'); assert.equal(s.ofuda.length, n - 1); }
+  assert.equal(s.held, 5); walkTo(s, 'a', 24, 8); put('a', 'use'); assert(s.gateOpen); walkTo(s, 'a', 24, 3); for (let i = 0; i < 10; i++) s.tick(DT);
+  assert.equal(s.phase, 'won'); console.log('win ok at', s.t.toFixed(0), 's of walking'); }
+// staring kills; burning wards; revive works; cheating is refused
+{ const s = new Sim({ seed: 3 }); s.addPlayer('a', 'A', 0); s.addPlayer('b', 'B', 1);
+  const a = s.players.get('a'), b = s.players.get('b'); const near = () => Object.assign(s.ghost, { mode: 'hunt', target: 'a', x: 18, z: 50, path: [], repath: 0 });
+  near(); let t = 0; while (a.state === 'up' && t < 30) { s.input('a', { x: a.x, z: a.z, yaw: 0, pitch: 0, lantern: true }); s.tick(DT); t += DT; }
+  assert.equal(a.state, 'down'); console.log('caught after', t.toFixed(1), 's of standing and staring');
+  assert(s.drain().some(e => e.type === 'down'));
+  s.held = 1; s.act('b', 'burn'); assert.equal(s.ghost.mode, 'banished'); assert.equal(s.held, 0); assert.equal(s.ofuda.length, 6);
+  for (let i = 0; i < 80; i++) { s.input('b', { x: b.x, z: b.z, yaw: 0, pitch: 0, lantern: true, hold: true }); s.tick(DT); } assert.equal(a.state, 'up');
+  s.input('b', { x: 24, z: 8, yaw: 0, pitch: 0, lantern: true }); assert(b.z > 50); assert(s.drain().some(e => e.type === 'correct')); }
+// averted eyes + dark = she passes
+{ const s = new Sim({ seed: 5 }); s.addPlayer('a', 'A', 0); const a = s.players.get('a'); Object.assign(s.ghost, { mode: 'hunt', target: 'a', x: 18, z: 53 });
+  for (let t = 0; t < 5; t += DT) { s.input('a', { x: a.x, z: a.z, yaw: Math.PI, pitch: 0, lantern: false }); s.tick(DT); }
+  assert.equal(a.state, 'up'); assert(s.drain().some(e => e.type === 'lostTrail')); console.log('averted eyes ok'); }
+// long random soak: no NaN, no crash
+{ let downs = 0, stalks = 0, hunts = 0; for (let k = 0; k < 12; k++) { const s = new Sim({ seed: k, solo: k % 2 === 0 }); s.addPlayer('a', 'A', 0); s.addPlayer('b', 'B', 1);
+  for (let i = 0; i < 14 && s.phase === 'play'; i++) for (const id of ['a', 'b']) { const [cx, cz] = M.walkCells[Math.floor(s.rand() * M.walkCells.length)], c = M.centre(cx, cz); walkTo(s, id, c.x, c.z, 25); s.act(id, 'use'); s.act(id, 'burn'); }
+  for (const e of s.drain()) { downs += e.type === 'down'; stalks += e.type === 'stalk'; hunts += e.type === 'hunt'; } assert(Number.isFinite(s.ghost.x)); JSON.stringify(s.snapshot()); }
+  console.log('soak ok', { hunts, stalks, downs }); assert(hunts > 5); }
+console.log('all sim tests passed');

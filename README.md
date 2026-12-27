@@ -1,1 +1,107 @@
-# yotsuya-canal
+# Yotsuya Canal
+
+A first-person co-op kaidan for 1 to 4 players, on PC and phone browsers. Everything you see and hear is generated in code: no image, model or sound files.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 20.19 or newer.
+
+```
+npm install
+npm start
+```
+
+The terminal prints two kinds of address:
+
+```
+This computer   http://localhost:3000
+Same Wi-Fi      http://192.168.1.23:3000
+```
+
+Open the first one on the PC.
+
+## PC and phone on the same Wi-Fi
+
+1. Connect both to the same network (not a "guest" network, which often blocks devices from seeing each other).
+2. On the PC, open `http://localhost:3000` and choose **Create room**.
+3. On the phone, scan the QR code on the room screen. Or type the **Same Wi-Fi** address and enter the four-letter code.
+4. The host presses **Enter the district**. Friends can also join after the game has started.
+
+If the phone cannot open the page:
+
+- **Windows** asks whether to let Node.js through the firewall the first time. Allow it on *Private networks*.
+- Several addresses listed? Try each. The one starting `192.168.` is usually right.
+- To find the address yourself: `ipconfig` on Windows, `ipconfig getifaddr en0` on a Mac, `hostname -I` on Linux.
+- Port in use? Mac/Linux: `PORT=3001 npm start`. PowerShell: `$env:PORT=3001; npm start`.
+
+### Voice chat
+
+Browsers only allow the microphone on secure pages, so use:
+
+```
+npm run start:https
+```
+
+Everyone then opens the `https://…:3443` address and accepts the certificate warning once. The warning is expected, because the certificate is made on your own PC. Hold **V** or the **Talk** button to speak. The Call wheel works without any of this.
+
+## Put it online as a website
+
+The site needs a host that keeps a Node server running, because rooms live on that server. Static hosts such as GitHub Pages can only serve the solo version. `render.yaml` sets everything up on [Render](https://render.com):
+
+1. Create a new repository at github.com/new. On its page choose **uploading an existing file**, then drag in everything inside this folder, *except* `node_modules` and `dist`. Commit.
+2. Sign in to Render with GitHub. Choose **New**, then **Blueprint**, pick the repository and apply it.
+3. After the build you get an `https://….onrender.com` address. Send it to anyone.
+
+The site has https, so voice chat works without extra steps. Free Render sites sleep after 15 quiet minutes and take about a minute to wake. Restarting the server ends any game in progress. For players far from Singapore, change `region` in `render.yaml` before the first deploy.
+
+Voice connects players directly, using only a public STUN server, so it may fail on some mobile networks. The Call wheel always works.
+
+## Controls
+
+| | PC | Phone |
+|---|---|---|
+| Walk | WASD or arrows | Left thumb |
+| Look | Mouse | Drag on the right side |
+| Run | Shift | Push the stick past its ring, or Run |
+| Lantern | F | Lantern |
+| Take, seal, revive (hold), burn when she is near | E | Use |
+| Burn an ofuda | Q | Burn |
+| Call: Over here, Run, Quiet | Hold C and flick, or 1 2 3 | Call |
+| Voice | Hold V | Talk |
+| Pause | Esc or P | Menu |
+
+## How to survive
+
+- Find 5 ofuda and set them on the gate in the north. When it opens, everyone still alive must stand beyond it together.
+- Looking at her drains your candle. At zero you collapse.
+- If she hunts you: lantern out, look away, do not run. After a few breaths she loses you.
+- She crosses water. You need the bridges.
+- Clogs behind you? Stop and let them pass. Do not look back.
+- Burning an ofuda drives her off for 15 seconds, but a replacement appears elsewhere. Ofuda already set on the gate are safe.
+- A fallen friend has 55 seconds. Hold E beside them.
+- Alone, an ofuda you carry burns by itself to save you.
+
+## Graphics
+
+Settings has Automatic, High and Mobile / battery. Automatic picks by device, then lowers resolution (and finally the preset) if the frame rate drops. There are also sliders for brightness, look speed and volume, and a switch that reduces flashes, glitches and shake.
+
+## Project map
+
+```
+shared/map.js        the district as a tile map, collision, sight lines, pathfinding
+shared/sim.js        all the rules and her AI (RULES at the top is the place to tune)
+server/              Express + Socket.IO: rooms, 20 Hz authoritative loop, LAN address, QR, HTTPS
+client/src/
+  textures.js        procedural albedo, normal and roughness maps
+  materials.js       PBR materials, rain, puddles, water
+  world.js batch.js  houses, bridges, torii, props, willows, merged by material
+  actors.js          the onryo, companions, your hand and lantern
+  fx.js              sky, mist, GPU particles
+  post.js            volumetric mist, bloom, motion blur, afterimage, ACES, grade, grain
+  audio.js           synthesised sound, positional
+  net.js input.js main.js
+```
+
+Other commands: `npm run dev` (live reload), `npm test` (rules check), `npm run build:solo` (one offline HTML file in `dist-solo/`, solo play only).
+
+The same rules file runs on the server and in solo mode. Clients predict their own walking, and the server checks each step and decides everything else.
