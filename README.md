@@ -83,7 +83,7 @@ Voice connects players directly, using only a public STUN server, so it may fail
 
 ## Graphics
 
-Settings has Automatic, High and Mobile / battery. Automatic picks by device, then lowers resolution (and finally the preset) if the frame rate drops. There are also sliders for brightness, look speed and volume, and a switch that reduces flashes, glitches and shake.
+Settings has Automatic, High, Medium and Mobile / battery. Automatic starts at Medium on computers and Mobile on phones, then steps down until the game runs at about 50 frames a second, and remembers the result. High is only for a strong graphics card. There are also sliders for brightness, look speed and volume, and a switch that reduces flashes, glitches and shake.
 
 ## Project map
 

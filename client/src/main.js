@@ -16,12 +16,19 @@ const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), wrap = a =>
 const COLORS = ['#7f9fd6', '#d67f6e', '#93b87a', '#b896c9'];
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('yc.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('yc.' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const opt = { q: store.get('q', 'auto'), look: store.get('look', 1), vol: store.get('vol', .9), bright: store.get('bright', 1), calm: store.get('calm', matchMedia('(prefers-reduced-motion: reduce)').matches) };
-let auto = isTouch() || (navigator.hardwareConcurrency || 8) < 4 ? 'mobile' : 'high', resScale = 1;
-const quality = () => opt.q === 'auto' ? auto : opt.q;
+/** What each graphics level pays for. lampEvery: frames between lantern-shadow redraws (0 = no lantern shadow). */
+const TIERS = {
+  high: { pr: 1.5, msaa: 4, vol: .5, steps: 16, lamp: 1024, lampEvery: 2, pool: 4, mist: 4, parts: 1, bounce: true },
+  medium: { pr: 1, msaa: 0, vol: .34, steps: 11, lamp: 512, lampEvery: 2, pool: 3, mist: 3, parts: .6, bounce: true },
+  mobile: { pr: 1, msaa: 0, vol: 0, lamp: 256, lampEvery: 3, pool: 2, mist: 2, parts: .38, bounce: false },
+  low: { pr: .8, msaa: 0, vol: 0, lamp: 256, lampEvery: 0, pool: 1, mist: 1, parts: .2, bounce: false },
+}, ORDER = ['high', 'medium', 'mobile', 'low'];
+let auto = store.get('auto2', isTouch() || (navigator.hardwareConcurrency || 8) < 4 ? 'mobile' : 'medium'), resScale = store.get('res2', 1); if (!TIERS[auto]) auto = 'mobile';
+const quality = () => opt.q === 'auto' ? auto : TIERS[opt.q] ? opt.q : 'mobile', tier = () => TIERS[quality()];
 
 // ---------- engine ----------
 let canvas = $('view'); const sound = new Sound();
-let renderer, scene, cam, post, world, T, M, ghost, hands, parts, mist, input, lamp, moon, pool = [], mates = new Map(), net = null, remote = null;
+let bounceLight, renderer, scene, cam, post, world, T, M, ghost, hands, parts, mist, input, lamp, moon, pool = [], mates = new Map(), net = null, remote = null;
 const ofuda = new Map();
 const me = { x: 24, z: 33, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, stamina: 1, winded: false, lantern: true, bob: 0, speed: 0, dread: 0, state: 'up', step: 0, roll: 0, fall: 0 };
 const fx = { dread: 0, near: 0, glitch: 0, blur: 1, trail: 0, flash: 0, eye: 1 };
@@ -43,36 +50,43 @@ async function boot() {
   renderer = await openRenderer(); canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); renderer.setAnimationLoop(null); input?.setActive(false); document.body.classList.remove('play'); $('hud').hidden = $('touch').hidden = true; show('title'); cannotStart(new Error('The graphics chip dropped the game. Try again to restart it.')); }); renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   let n = 0; const step = async t => { $('loadText').textContent = t; $('loadBar').style.width = ++n / 14 * 100 + '%'; await new Promise(r => setTimeout(r)); };
-  await step('Lighting the lantern'); T = await makeTextures(quality() === 'high' ? 512 : 256, step); M = makeMaterials(T); U.uNoise.value = T.noise;
+  await step('Lighting the lantern'); T = await makeTextures(['high', 'medium'].includes(quality()) ? 512 : 256, step); M = makeMaterials(T); U.uNoise.value = T.noise;
   scene = new THREE.Scene(); scene.fog = new THREE.FogExp2(FOG, .043); scene.matrixWorldAutoUpdate = true;
-  cam = new THREE.PerspectiveCamera(72, 1, .06, 90); cam.rotation.order = 'YXZ'; scene.add(cam);
+  cam = new THREE.PerspectiveCamera(72, 1, .06, 52); cam.rotation.order = 'YXZ'; scene.add(cam);
   await step('Raising the houses'); world = buildWorld(scene, M, T);
   const sky = makeSky(); scene.add(sky);
   { const s = new THREE.Scene(), k = makeSky(); s.add(k); const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(s, .02).texture; scene.environmentIntensity = 1.15; pm.dispose(); }
   // moonlight, its bounce off wet roofs, and the lanterns
-  moon = new THREE.DirectionalLight(0xa9cde0, 2.2); moon.castShadow = true; const sc = moon.shadow.camera; sc.left = sc.bottom = -17; sc.right = sc.top = 17; sc.near = 1; sc.far = 60; moon.shadow.bias = -.0012; moon.shadow.normalBias = .04; moon.shadow.autoUpdate = false; scene.add(moon, moon.target);
-  scene.add(new THREE.HemisphereLight(0x4a6b7d, 0x1a201c, 1.25)); const bounce = new THREE.DirectionalLight(0x3b5a70, .3); bounce.position.copy(MOON_DIR).multiplyScalar(-1).setY(.5); scene.add(bounce);
-  lamp = new THREE.PointLight(0xffb271, 0, 20, 1.55); lamp.castShadow = true; lamp.shadow.camera.near = .09; lamp.shadow.camera.far = 14; lamp.shadow.bias = -.004; lamp.shadow.normalBias = .03; lamp.shadow.radius = 3; scene.add(lamp);
+  moon = new THREE.DirectionalLight(0xa9cde0, 2.2); moon.castShadow = true; const sc = moon.shadow.camera; sc.left = -40; sc.right = 40; sc.bottom = -40; sc.top = 40; sc.near = 1; sc.far = 110; moon.shadow.bias = -.0015; moon.shadow.normalBias = .06; moon.target.position.set(24, 0, 32); moon.position.copy(MOON_DIR).multiplyScalar(55).add(moon.target.position); moon.shadow.mapSize.set(2048, 2048); // the houses never move, so this one is drawn once moon.shadow.autoUpdate = false; scene.add(moon, moon.target);
+  scene.add(new THREE.HemisphereLight(0x4a6b7d, 0x1a201c, 1.25)); const bounce = new THREE.DirectionalLight(0x3b5a70, .3); bounce.position.copy(MOON_DIR).multiplyScalar(-1).setY(.5); bounceLight = bounce; scene.add(bounce);
+  lamp = new THREE.PointLight(0xffb271, 0, 20, 1.55); lamp.castShadow = true; lamp.shadow.camera.near = .09; lamp.shadow.camera.far = 11; lamp.shadow.bias = -.004; lamp.shadow.normalBias = .03; lamp.shadow.radius = 3; scene.add(lamp);
   for (let i = 0; i < 4; i++) { const p = new THREE.PointLight(0xff9446, 0, 11, 1.8); pool.push(p); scene.add(p); }
   mist = makeMist(scene, 5); makeWisps(scene, [...DOORS.map((d, i) => [d.x + d.dx * .8, .2, d.z + d.dz * .8, i * .13]), [24, 0, 9, .2], [17, 0, 58, .5], [5, 0, 15, .7], [31, 0, 33, .9], [43, 0, 37, .33], [24, -.9, 22, .6], [21, -.9, 38, .15], [17, -.9, 47, .8], [24, 0, 5, .42]]);
   parts = makeParticles(scene, [[24, .6, 20], [18, .5, 46], [37, 1.4, 22], [22, .4, 38], [40, 1.3, 40], [6, 1.5, 28], [24, 2, 4]]);
-  await step('She is waking'); ghost = makeOnryo(T); scene.add(ghost.root); hands = makeHands(T); cam.add(hands.root); hands.root.visible = false;
+  await step('She is waking'); ghost = makeOnryo(T); scene.add(ghost.root, ghost.R.light); // her light stays in the scene at zero, because adding or removing a light recompiles every shader
+  hands = makeHands(T); cam.add(hands.root); hands.root.visible = false;
   post = new Post(renderer); applyQuality(); resize(); addEventListener('resize', resize); window.visualViewport?.addEventListener('resize', resize);
   input = new Input(canvas, { use: () => net?.act('use'), burn: () => net?.act('burn'), lamp: toggleLamp, ping: k => net?.act('ping', k), pause: () => mode === 'play' && pause(), talk, mode: touchUI });
-  input.sens = opt.look; sound.vol = opt.vol; ui(); touchUI(input.touch); $('load').hidden = true; $('entry').hidden = false; document.body.classList.remove('boot'); mode = 'title'; showFigure();
+  input.sens = opt.look; sound.vol = opt.vol; ui(); touchUI(input.touch); $('load').hidden = true; $('entry').hidden = false; document.body.classList.remove('boot'); mode = 'title'; showFigure(); hands.root.visible = true; warmUp(); hands.root.visible = false;
   if (!__STANDALONE__ && document.hidden) lastT = performance.now(); renderer.setAnimationLoop(frame); findServer();
   if (import.meta.env.DEV || location.search.includes('debug')) window.__yc = { me, fx, scene, cam, lamp, moon, world, ghost, get net() { return net; }, get snap() { return snap; }, get mode() { return mode; }, set: o => { opt.q = o; applyQuality(); }, renderer, frame, frames, post, mates, scareNow: () => { scare = 1.5; } };
 }
 function applyQuality() {
-  const hi = quality() === 'high'; post.configure(hi); mist.set(hi ? 5 : 2); parts.scale(hi ? 1 : .38); U.uFine.value = hi ? 1 : 0;
-  const size = (l, s) => { if (l.shadow.mapSize.x !== s) { l.shadow.mapSize.set(s, s); l.shadow.map?.dispose(); l.shadow.map = null; } l.shadow.needsUpdate = true; };
-  size(lamp, hi ? 1024 : 256); size(moon, hi ? 2048 : 1024); lamp.shadow.autoUpdate = hi; pool.forEach((p, i) => { p.visible = i < (hi ? 4 : 2); });
-  for (const m of mates.values()) m.spot.castShadow = hi; resize();
+  const q = tier(), hi = !!q.vol; post.configure(q); mist.set(q.mist); parts.scale(q.parts); U.uFine.value = hi ? 1 : 0; bounceLight.visible = q.bounce;
+  if (lamp.shadow.mapSize.x !== q.lamp) { lamp.shadow.mapSize.set(q.lamp, q.lamp); lamp.shadow.map?.dispose(); lamp.shadow.map = null; } lamp.castShadow = !!q.lampEvery; lamp.shadow.autoUpdate = false; lamp.shadow.needsUpdate = moon.shadow.needsUpdate = true; pool.forEach((p, i) => { p.visible = i < q.pool; });
+  for (const m of mates.values()) m.spot.castShadow = quality() === 'high'; resize();
 }
-function resize() { if (!post) return; const w = innerWidth, h = innerHeight, hi = quality() === 'high', pr = Math.min(devicePixelRatio || 1, hi ? 1.5 : 1) * resScale; renderer.setPixelRatio(1); renderer.setSize(Math.round(w * pr), Math.round(h * pr), false); post.size(renderer.domElement.width, renderer.domElement.height); cam.aspect = w / h; cam.fov = w < h ? 80 : 68; cam.updateProjectionMatrix(); parts.px.value = renderer.domElement.height / 1000; const nar = clamp((1.25 - w / h) / .8, 0, 1); hands.root.position.set(-.13 * nar, .03 * nar, -.08 * nar); post.final.uniforms.uExp.value = 1.65 * opt.bright; }
-function watchSpeed(dt) { // automatic scaling: first resolution, then the lighter pipeline
-  if (opt.q !== 'auto' || document.hidden) return; frames.push(dt); if (frames.length < 90) return; const avg = frames.slice().sort((a, b) => a - b)[45]; frames = [];
-  if (avg > .027) { if (resScale > .62) { resScale *= .84; resize(); } else if (auto === 'high') { auto = 'mobile'; resScale = 1; applyQuality(); say('Graphics lowered to keep the lantern steady.'); } }
+/** Draw everything once, seen or not, so no shader has to be compiled in the middle of a walk. */
+function warmUp() {
+  const off = [], hid = []; scene.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; off.push(o); } if (!o.visible && !o.isLight) { o.visible = true; hid.push(o); } });
+  lamp.shadow.needsUpdate = moon.shadow.needsUpdate = true; lamp.position.set(18, 1.2, 60); lamp.updateMatrixWorld(); post.render(scene, cam, { ...fx, eye: .001 }, .016); for (const o of off) o.frustumCulled = true; for (const o of hid) o.visible = false; post.fresh = true;
+}
+function resize() { if (!post) return; const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, tier().pr) * resScale; renderer.setPixelRatio(1); renderer.setSize(Math.round(w * pr), Math.round(h * pr), false); post.size(renderer.domElement.width, renderer.domElement.height); cam.aspect = w / h; cam.fov = w < h ? 80 : 68; cam.updateProjectionMatrix(); parts.px.value = renderer.domElement.height / 1000; const nar = clamp((1.25 - w / h) / .8, 0, 1); hands.root.position.set(-.13 * nar, .03 * nar, -.08 * nar); post.final.uniforms.uExp.value = 1.65 * opt.bright; }
+let settle = 1.5;
+function watchSpeed(dt) { // automatic: shave resolution a little, then drop a level, until it runs at about 50 frames or better
+  if (opt.q !== 'auto' || document.hidden) return; if ((settle -= dt) > 0) return; frames.push(dt); if (frames.length < 50) return; const mid = frames.slice().sort((a, b) => a - b)[25]; frames = []; if (mid <= .0205) return;
+  const slow = mid > .036, i = ORDER.indexOf(auto); if (!slow && resScale > .75) resScale *= .86; else if (i < 3) { auto = ORDER[i + 1]; resScale = 1; } else if (resScale > .55) resScale *= .85; else return;
+  settle = 1; store.set('auto2', auto); store.set('res2', resScale); applyQuality();
 }
 
 // ---------- session events ----------
@@ -92,7 +106,7 @@ function onSnap(s) {
   for (const i of s.of) if (!ofuda.has(i)) { const p = ofudaPose(i), o = new THREE.Mesh(world.ogeo, world.omat); o.position.set(p.x, p.y, p.z); o.rotation.set(0, p.ry, (i % 5 - 2) * .05, 'YXZ'); scene.add(o); ofuda.set(i, o); } for (const [i, o] of ofuda) if (!s.of.includes(i)) { scene.remove(o); ofuda.delete(i); }
   for (const p of s.p) if (p.id !== net.id && !mates.has(p.id)) addMate(p); hud();
 }
-function addMate(p) { const a = makeAvatar(T, p.s); a.root.position.set(p.x, 0, p.z); scene.add(a.root); const spot = new THREE.SpotLight(0xffb271, 0, 13, 1.28, .7, 1.7), pt = new THREE.PointLight(0xffb271, 0, 7, 1.9); spot.castShadow = quality() === 'high'; spot.shadow.mapSize.set(512, 512); spot.shadow.camera.near = .15; spot.shadow.bias = -.003; spot.shadow.normalBias = .03; scene.add(spot, spot.target, pt); mates.set(p.id, { a, spot, pt, name: p.n, slot: p.s, x: p.x, z: p.z, yaw: p.yaw, pitch: 0, step: 0, speed: 0 }); }
+function addMate(p) { const a = makeAvatar(T, p.s); a.root.position.set(p.x, 0, p.z); scene.add(a.root); const spot = new THREE.SpotLight(0xffb271, 0, 13, 1.28, .7, 1.7), pt = new THREE.PointLight(0xffb271, 0, 7, 1.9); spot.castShadow = quality() === 'high'; spot.shadow.autoUpdate = false; spot.shadow.mapSize.set(512, 512); spot.shadow.camera.near = .15; spot.shadow.bias = -.003; spot.shadow.normalBias = .03; scene.add(spot, spot.target, pt); mates.set(p.id, { a, spot, pt, name: p.n, slot: p.s, x: p.x, z: p.z, yaw: p.yaw, pitch: 0, step: 0, speed: 0 }); }
 function dropMate(id) { const m = mates.get(id); if (!m) return; scene.remove(m.a.root, m.spot, m.spot.target, m.pt); m.spot.dispose(); mates.delete(id); }
 const nameOf = id => id === net.id ? 'You' : mates.get(id)?.name || 'Someone';
 const place = id => { const m = mates.get(id); return id === net.id || !m ? null : { x: m.x, y: 1.2, z: m.z }; };
@@ -103,7 +117,7 @@ function onEvent(e) {
     case 'tell': say(e.msg); break;
     case 'pickup': sound.paper(mine ? null : at); say(`${mine ? 'You take' : who + ' takes'} an ofuda.`); break;
     case 'seal': sound.bell(.45); say(e.seals >= SEALS_NEEDED ? 'The last seal is set.' : `${e.seals} of ${SEALS_NEEDED} seals set on the gate.`); break;
-    case 'gate': sound.gateOpen(); say('The torii is open. Everyone through, together.', 6); break;
+    case 'gate': setTimeout(() => { moon.shadow.needsUpdate = true; }, 3500); sound.gateOpen(); say('The torii is open. Everyone through, together.', 6); break;
     case 'burn': case 'selfward': burnAge = 0; parts.burn.material.uniforms.uAt.value.set(e.x, floorY(e.x, e.z), e.z); if (Math.hypot(e.x - me.x, e.z - me.z) < 12) fx.flash = opt.calm ? .15 : .55; sound.fire(mine ? null : at); say(e.type === 'burn' ? `${mine ? 'You burn' : who + ' burns'} an ofuda. A new one waits elsewhere.` : 'An ofuda burns itself to ash and she lets go. A new one waits elsewhere.', 5); scare = 0; break;
     case 'banished': glitchT = .5; break;
     case 'vanish': glitchT = .35; break;
@@ -155,7 +169,7 @@ function ui() {
   $('begin').onclick = () => { sound.start(); net.start(); }; $('leave').onclick = $('home').onclick = toTitle; $('quit').onclick = toTitle; $('again').onclick = () => { document.body.classList.remove('over'); net.solo ? net.begin(handlers) : net.start(); };
   $('resume').onclick = () => { mode = 'play'; document.body.classList.remove('over'); show(null); $('hud').hidden = false; touchUI(input.touch); input.setActive(true); }; $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('link').textContent); $('copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('link')); $('copy').textContent = 'Selected, now copy'; } setTimeout(() => { $('copy').textContent = 'Copy link'; }, 1800); };
   document.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => { const k = back; show(b.dataset.open); back = k; }; }); document.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => show(back); });
-  const bind = (id, k, get, after) => { const e = $(id); e.type === 'checkbox' ? e.checked = opt[k] : e.value = opt[k]; e.oninput = e.onchange = () => { opt[k] = get(e); store.set(k, opt[k]); after?.(); }; }; bind('sQ', 'q', e => e.value, () => { resScale = 1; applyQuality(); }); bind('sLook', 'look', e => +e.value, () => { input.sens = opt.look; }); bind('sVol', 'vol', e => +e.value, () => { sound.vol = opt.vol; if (sound.out) sound.out.gain.value = opt.vol; }); bind('sBright', 'bright', e => +e.value, resize); bind('sCalm', 'calm', e => e.checked);
+  const bind = (id, k, get, after) => { const e = $(id); e.type === 'checkbox' ? e.checked = opt[k] : e.value = opt[k]; e.oninput = e.onchange = () => { opt[k] = get(e); store.set(k, opt[k]); after?.(); }; }; bind('sQ', 'q', e => e.value, () => { resScale = 1; if (opt.q === 'auto') { store.set('auto2', null); store.set('res2', 1); auto = isTouch() ? 'mobile' : 'medium'; } applyQuality(); }); bind('sLook', 'look', e => +e.value, () => { input.sens = opt.look; }); bind('sVol', 'vol', e => +e.value, () => { sound.vol = opt.vol; if (sound.out) sound.out.gain.value = opt.vol; }); bind('sBright', 'bright', e => +e.value, resize); bind('sCalm', 'calm', e => e.checked);
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') pause(); });
 }
 function hud() {
@@ -194,7 +208,7 @@ function step(dt, now) {
   // -- her
   let g = null; const R = ghost.root; if (playing && buf.length) { const { a, b, k } = sample(now); if (snap.g && b.g) { const f = a.g || b.g, jump = Math.hypot(b.g.x - f.x, b.g.z - f.z) > 3; g = { x: jump ? b.g.x : lerp(f.x, b.g.x, k), z: jump ? b.g.z : lerp(f.z, b.g.z, k), yaw: b.g.yaw, mode: b.g.m, tg: b.g.tg }; if (jump || !R.visible) { glitchT = Math.max(glitchT, .2); R.position.set(g.x, R.position.y, g.z); R.rotation.y = g.yaw; } }
     // teammates
-    for (const p of b.p) { const m = mates.get(p.id); if (!m) continue; const f = a.p.find(q => q.id === p.id) || p, x = lerp(f.x, p.x, k), z = lerp(f.z, p.z, k), sp = Math.hypot(x - m.x, z - m.z) / dt; m.speed = damp(m.speed, Math.min(sp, 5), 10, dt); m.x = x; m.z = z; m.yaw += wrap(p.yaw - m.yaw) * Math.min(1, dt * 12); m.pitch = damp(m.pitch, p.pt, 12, dt); m.st = p.st; const r = m.a.root; r.visible = p.st !== 'taken'; r.position.set(x, floorY(x, z), z); r.rotation.y = m.yaw + Math.PI; const on = m.a.update(dt, time + p.s * 9, { speed: m.speed, pitch: m.pitch, lantern: !!p.l, state: p.st }), fl = on * (.88 + .12 * Math.sin(time * 10 + p.s * 3) * Math.sin(time * 6.7)), l = m.a.lampPos; m.spot.position.copy(l); m.spot.target.position.set(l.x - Math.sin(m.yaw) * 1.3, l.y - .75, l.z - Math.cos(m.yaw) * 1.3); m.spot.intensity = 15 * fl; m.pt.position.copy(l); m.pt.intensity = 3.2 * fl; m.on = fl;
+    for (const p of b.p) { const m = mates.get(p.id); if (!m) continue; const f = a.p.find(q => q.id === p.id) || p, x = lerp(f.x, p.x, k), z = lerp(f.z, p.z, k), sp = Math.hypot(x - m.x, z - m.z) / dt; m.speed = damp(m.speed, Math.min(sp, 5), 10, dt); m.x = x; m.z = z; m.yaw += wrap(p.yaw - m.yaw) * Math.min(1, dt * 12); m.pitch = damp(m.pitch, p.pt, 12, dt); m.st = p.st; const r = m.a.root; r.visible = p.st !== 'taken'; r.position.set(x, floorY(x, z), z); r.rotation.y = m.yaw + Math.PI; const on = m.a.update(dt, time + p.s * 9, { speed: m.speed, pitch: m.pitch, lantern: !!p.l, state: p.st }), fl = on * (.88 + .12 * Math.sin(time * 10 + p.s * 3) * Math.sin(time * 6.7)), l = m.a.lampPos; m.spot.position.copy(l); m.spot.target.position.set(l.x - Math.sin(m.yaw) * 1.3, l.y - .75, l.z - Math.cos(m.yaw) * 1.3); m.spot.intensity = 15 * fl; if ((shadowTick + p.s) % 2 === 0) m.spot.shadow.needsUpdate = true; m.pt.position.copy(l); m.pt.intensity = 3.2 * fl; m.on = fl;
       m.step += m.speed * dt; const st = p.sp ? 1.15 : .78; if (m.step > st) { m.step = 0; if (p.st === 'up') { sound.step({ x, y: .1, z }, x, z, p.sp); sound.rustle({ x, y: 1, z }); } } const vc = sound.voices.get(p.id); if (vc) sound.place(vc.p, x, 1.5, z); } }
   if (mode === 'title') g = { x: 24.35 + Math.sin(time * .07) * .1, z: 28.75, yaw: .12, mode: 'stalk' };
   const gd = g ? Math.hypot(g.x - me.x, g.z - me.z) : 99; R.visible = !!g; if (g) { const wet = tileAt(g.x, g.z) === '~'; R.position.set(g.x, damp(R.position.y, wet ? -.92 : floorY(g.x, g.z), 6, dt), g.z); R.rotation.y += wrap(g.yaw - R.rotation.y) * Math.min(1, dt * 7); }
@@ -210,12 +224,12 @@ function step(dt, now) {
   if (scare > 0) { const k = scare, y = cam.rotation.y; V.set(-Math.sin(y), 0, -Math.cos(y)); cam.rotation.x = damp(cam.rotation.x, 0, 20, .05); cam.rotation.z = 0; cam.position.y = me.y + 1.5; const ds = .74 + Math.max(0, k - 1.1) * 1.2; R.visible = true; R.position.set(cam.position.x + V.x * ds, me.y - .16, cam.position.z + V.z * ds); R.rotation.y = y; }
   if (mode === 'title') ghost.R.light.distance = 9;
   ghost.update(dt, time, scare > 0 ? 'scare' : g?.mode, scare > 0 || gd < 11 || mode === 'title');
-  if (scare > 0) { const h = ghost.R.head; R.updateMatrixWorld(true); h.getWorldPosition(V2); V.multiplyScalar(.4 + Math.max(0, scare - 1.1) * 1.4).add(cam.position); R.position.add(V.sub(V2)); R.updateMatrixWorld(true); ghost.R.light.position.copy(R.worldToLocal(V.copy(cam.position).add(V2.set(.12, .22, 0)))); } else ghost.R.light.position.set(0, 1.5, .5);
+  if (scare > 0) { const h = ghost.R.head; R.updateMatrixWorld(true); h.getWorldPosition(V2); V.multiplyScalar(.4 + Math.max(0, scare - 1.1) * 1.4).add(cam.position); R.position.add(V.sub(V2)); R.updateMatrixWorld(true); ghost.R.light.position.copy(cam.position).add(V2.set(.12, .22, 0)); } else ghost.R.light.position.set(R.position.x + Math.sin(R.rotation.y) * .5, R.position.y + 1.5, R.position.z + Math.cos(R.rotation.y) * .5);
+  if (!R.visible) ghost.R.light.intensity = 0;
   cam.updateMatrixWorld(true);
 
   // -- lights
-  const fl = hands.root.visible ? hands.update(dt, time, { dyaw: me.dyaw || 0, dpitch: me.dpitch || 0, bobX: bobX * 20, bobY: bobY * 14, accel: me.accel || 0, on: me.lantern && me.state === 'up', dread: fx.dread * 100, down: me.state !== 'up' || scare > 0 }) : 0; lamp.position.copy(hands.flamePos); if (mode === 'title') lamp.position.set(24, 1, 36); lamp.intensity = 16 * fl * (gd < 9 ? 1 - .35 * (1 - gd / 9) * Math.abs(Math.sin(time * 19) * Math.sin(time * 7.3)) : 1); lamp.shadow.needsUpdate = ++shadowTick % 3 === 0;
-  const mx = Math.round(cam.position.x / 3) * 3, mz = Math.round(cam.position.z / 3) * 3; if (Math.abs(mx - lastMoonX) + Math.abs(mz - (moon.lz ?? 1e9)) > .1) { lastMoonX = mx; moon.lz = mz; moon.target.position.set(mx, 0, mz); moon.position.copy(MOON_DIR).multiplyScalar(30).add(moon.target.position); moon.target.updateMatrixWorld(); moon.shadow.needsUpdate = true; }
+  const fl = hands.root.visible ? hands.update(dt, time, { dyaw: me.dyaw || 0, dpitch: me.dpitch || 0, bobX: bobX * 20, bobY: bobY * 14, accel: me.accel || 0, on: me.lantern && me.state === 'up', dread: fx.dread * 100, down: me.state !== 'up' || scare > 0 }) : 0; lamp.position.copy(hands.flamePos); if (mode === 'title') lamp.position.set(24, 1, 36); lamp.intensity = 16 * fl * (gd < 9 ? 1 - .35 * (1 - gd / 9) * Math.abs(Math.sin(time * 19) * Math.sin(time * 7.3)) : 1); shadowTick++; if (tier().lampEvery && shadowTick % tier().lampEvery === 0) lamp.shadow.needsUpdate = true;
   const act = pool.filter(p => p.visible).length, ls = world.lamps, ds = ls.map(l => ({ l, d: Math.hypot(l.x - cam.position.x, l.z - cam.position.z) })).sort((a, b) => a.d - b.d), lim = ds[act]?.d ?? 99; for (let i = 0; i < act; i++) { const { l, d } = ds[i], p = pool[i], n = l.x * 1.7 + l.z, gut = .82 + .18 * Math.sin(time * 9 + n) * Math.sin(time * 5.3 + n * 2), dead = g && Math.hypot(l.x - g.x, l.z - g.z) < 5 ? .22 + .3 * Math.random() : 1; p.position.set(l.x, l.y, l.z); p.color.setHex(l.c); l.f = damp(l.f ?? 1, dead, 8, dt); p.intensity = l.i * 2.3 * gut * l.f * clamp((lim - d) / 2.5, 0, 1); if (l.L) l.L.userData.paper.emissiveIntensity = 2 * gut * l.f; }
   // the same lights drive mist, volume and dust
   let n = 0; const put = (p, c, i) => { if (n < LIGHTS) { L.uLP.value[n].copy(p); L.uLC.value[n].set(c.r, c.g, c.b).multiplyScalar(i); n++; } }; put(lamp.position, lamp.color, lamp.intensity * .2); for (const m of mates.values()) put(m.spot.position, m.spot.color, m.spot.intensity * .26); for (const p of pool) if (p.visible) put(p.position, p.color, p.intensity * .5); while (n < LIGHTS) L.uLC.value[n++].set(0, 0, 0);
@@ -238,8 +252,9 @@ function step(dt, now) {
     if (mode === 'play') drawHud(dt);
   } else if (sound.ctx) sound.update(dt, { x: 24, y: 1, z: 34, yaw: 0, dread: 0, ghost: null, nearCanal: 1, indoor: false });
 }
+const put = (e, v) => { if (e.textContent !== v) e.textContent = v; };
 function drawHud(dt) {
-  if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on'); const c = context(), p = $('prompt'); p.hidden = !c; if (c) { $('ptext').textContent = c.t; $('pkey').hidden = !!c.idle; $('pbar').style.width = (c.p || 0) * 100 + '%'; } $('bUse').textContent = c?.b || 'Use'; $('bUse').classList.toggle('hot', !!c && !c.idle); $('bBurn').hidden = !snap.held; $('bLamp').classList.toggle('hot', me.lantern);
+  if (sayT > 0 && (sayT -= dt) <= 0) $('say').classList.remove('on'); const c = context(), p = $('prompt'); p.hidden = !c; if (c) { put($('ptext'), c.t); $('pkey').hidden = !!c.idle; $('pbar').style.width = (c.p || 0) * 100 + '%'; } put($('bUse'), c?.b || 'Use'); $('bUse').classList.toggle('hot', !!c && !c.idle); $('bBurn').hidden = !snap.held; $('bLamp').classList.toggle('hot', me.lantern);
   $('stamina').style.opacity = me.stamina < .99 ? .8 : 0; const st = $('stamina').firstElementChild; st.style.width = me.stamina * 100 + '%'; st.style.background = me.winded ? '#c4573f' : ''; const h = 8 + 52 * (1 - fx.dread), [b, f] = $('candle').children; b.style.height = h + 'px'; f.style.bottom = h - 2 + 'px'; f.style.transform = `scale(${1 + Math.sin(time * 13) * .07},${1 + Math.sin(time * 9) * .1}) rotate(${Math.sin(time * 7) * (3 + fx.dread * 16)}deg)`;
   for (const m of marks) { m.t -= dt; const q = m.mine ? null : mates.get(m.id); if (m.mine) { m.el.style.left = '50%'; m.el.style.top = '78%'; } else { V.set(q?.x ?? m.x, 2.05, q?.z ?? m.z).project(cam); let x = V.x, y = V.y; if (V.z > 1) { x = -Math.sign(x) * .9; y = -.1; } m.el.style.left = clamp((x * .5 + .5) * 100, 9, 91) + '%'; m.el.style.top = clamp((.5 - y * .5) * 100, 14, 80) + '%'; } m.el.style.opacity = Math.min(1, m.t); if (m.t <= 0) m.el.remove(); } marks = marks.filter(m => m.t > 0);
 }

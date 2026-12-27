@@ -20,7 +20,7 @@ export class Post {
       void main(){ float z=texture2D(tDepth,vUv).r; vec3 e=world(vUv,min(z,.99995))-uCam; float len=min(length(e),30.); vec3 d=normalize(e); float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); float T=1.; vec3 S=vec3(0.); float pr=0.;
         float mu=dot(d,uMoon), hg=.25+.75*pow(max(mu,0.),6.); 
         for(int i=0;i<STEPS;i++){ float t=(float(i)+j)/float(STEPS); t=t*t*len; float dt=max(t-pr,.001); pr=t; vec3 p=uCam+d*t; if(p.y>9.) break; float s=dens(p); if(texture2D(uMap,p.xz/uMapSize).r>.9&&p.y>2.7) s*=.0; float a=1.-exp(-s*dt);
-          vec3 li=vec3(.021,.031,.038)*(.45+hg*smoothstep(1.,4.5,p.y+1.6)); for(int k=0;k<${LIGHTS};k++){ vec3 q=uLP[k]-p; float r=dot(q,q); if(r<90.){ float ph=.45+.55*pow(max(dot(d,normalize(q)),0.),4.); li+=uLC[k]*ph*.085/(r+.5)*smoothstep(90.,30.,r); } }
+          vec3 li=vec3(.021,.031,.038)*(.45+hg*smoothstep(1.,4.5,p.y+1.6)); for(int k=0;k<${LIGHTS};k++){ if(uLC[k].x<.01) continue; vec3 q=uLP[k]-p; float r=dot(q,q); if(r<90.){ float ph=.45+.55*pow(max(dot(d,normalize(q)),0.),4.); li+=uLC[k]*ph*.085/(r+.5)*smoothstep(90.,30.,r); } }
           S+=T*a*li; T*=1.-a; if(T<.03) break; }
         gl_FragColor=vec4(S,T); }`, { tDepth: depth, uInvPV: invPV, ...U, ...L, uMoon: { value: MOON_DIR } }, { STEPS: 20 });
     this.down = pass(`uniform sampler2D t; uniform vec2 px; uniform float first; vec3 s(vec2 o){ vec3 c=min(texture2D(t,vUv+o*px).rgb,vec3(14.)); return first>.5?c*smoothstep(.35,1.6,max(c.r,max(c.g,c.b))):c; }
@@ -57,11 +57,11 @@ export class Post {
       { tS: T(), tB: T(), tDepth: depth, uInvPV: invPV, uPrevPV: this.u.prevPV, uTime: U.uTime, uDread: { value: 0 }, uNear: { value: 0 }, uGlitch: { value: 0 }, uBlur: { value: 1 }, uFlash: { value: 0 }, uEye: { value: 1 }, uExp: { value: 1.5 }, uRes: { value: new THREE.Vector2() } });
     this.high = null;
   }
-  configure(high) { if (this.high === high) return; this.high = high; if (high) this.final.defines.HIGH = 1; else delete this.final.defines.HIGH; this.final.needsUpdate = true; if (this.w) this.size(this.w, this.h); }
+  configure(q) { if (this.q === q) return; this.q = q; const high = this.high = !!q.vol; if (high) { this.vol.defines.STEPS = q.steps; this.vol.needsUpdate = true; } if (high) this.final.defines.HIGH = 1; else delete this.final.defines.HIGH; this.final.needsUpdate = true; if (this.w) this.size(this.w, this.h); }
   size(w, h) {
     this.w = w; this.h = h; this.dispose(); const hi = this.high;
-    this.rtS = rt(w, h, { depthBuffer: true, samples: hi ? 4 : 0 }); this.rtS.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
-    if (hi) { this.rtV = rt(w / 2, h / 2); this.hist = [rt(w, h), rt(w, h)]; this.bl = [1, 2, 3, 4, 5].map(i => rt(w >> i, h >> i)); }
+    this.rtS = rt(w, h, { depthBuffer: true, samples: this.q.msaa }); this.rtS.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+    if (hi) { this.rtV = rt(w * this.q.vol, h * this.q.vol); this.hist = [rt(w, h), rt(w, h)]; this.bl = [1, 2, 3, 4, 5].map(i => rt(w >> i, h >> i)); }
     this.final.uniforms.uRes.value.set(w, h); this.fresh = true;
   }
   dispose() { for (const t of [this.rtS, this.rtV, ...(this.hist || []), ...(this.bl || [])]) { t?.depthTexture?.dispose(); t?.dispose(); } this.hist = this.bl = this.rtV = null; }

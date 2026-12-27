@@ -1,5 +1,7 @@
 // Collects thousands of little boxes and quads into a few merged meshes (one per material per map chunk).
 import * as THREE from 'three';
+// Only big shapes throw shadows. Lattices, tile ribs and paper sit against a wall that already does.
+const CASTERS = new Set(['cedar', 'beam', 'stone', 'plaster', 'wall', 'board', 'cloth']);
 const CHUNK = 16, FACES = [[0, 1, 2, 1], [0, 1, 2, -1], [1, 2, 0, 1], [1, 2, 0, -1], [2, 0, 1, 1], [2, 0, 1, -1]];
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), nrm = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
 
@@ -52,7 +54,7 @@ export class Batch {
       g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3)); g.setIndex(b.i);
       const o = new THREE.Mesh(g, M[b.mat]), flat = ['contact', 'water'].includes(b.mat);
-      o.castShadow = !flat && !['ground', 'flag', 'tatami'].includes(b.mat); o.receiveShadow = !flat; o.matrixAutoUpdate = false; group.add(o);
+      o.castShadow = CASTERS.has(b.mat); o.receiveShadow = !flat; o.matrixAutoUpdate = false; group.add(o);
     }
   }
 }
