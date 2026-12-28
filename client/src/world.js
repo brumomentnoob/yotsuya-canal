@@ -9,15 +9,15 @@ import { roadTex } from './textures.js';
 import { FOG } from './fx.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], V2 = p => new THREE.Vector2(...p);
-const rnd = (a, b, s = 1) => { const v = Math.sin(a * 127.1 + b * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
-const CYL = new THREE.CylinderGeometry(1, 1, 1, 12, 1), BALL = new THREE.SphereGeometry(1, 14, 10), CAP = new THREE.CircleGeometry(.075, 8);
-const pole = (B, mat, x, y, z, r, h, o = {}) => B.geo(mat, CYL.clone().scale(r, h, r), x, y, z, o);
+export const rnd = (a, b, s = 1) => { const v = Math.sin(a * 127.1 + b * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
+export const CYL = new THREE.CylinderGeometry(1, 1, 1, 12, 1), BALL = new THREE.SphereGeometry(1, 14, 10), CAP = new THREE.CircleGeometry(.075, 8);
+export const pole = (B, mat, x, y, z, r, h, o = {}) => B.geo(mat, CYL.clone().scale(r, h, r), x, y, z, o);
 const YELLOW = [.92, .62, .05], GREY = [.62, .62, .6], RED = [.7, .05, .03];
 /** a tube between two points */
-function bar(B, mat, a, b, r, tint) { const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A), g = new THREE.CylinderGeometry(r, r, D.length(), 7, 1); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.clone().normalize())); B.geo(mat, g, ...A.addScaledVector(D, .5).toArray(), { tint }); }
+export function bar(B, mat, a, b, r, tint) { const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A), g = new THREE.CylinderGeometry(r, r, D.length(), 7, 1); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.clone().normalize())); B.geo(mat, g, ...A.addScaledVector(D, .5).toArray(), { tint }); }
 
 /** A wall's own frame: a runs along it, y up, o out into the street. */
-function frame(mx, mz, nx, nz) {
+export function frame(mx, mz, nx, nz) {
   const ry = Math.atan2(nx, nz), tx = Math.cos(ry), tz = -Math.sin(ry), at = (a, y, o) => [mx + tx * a + nx * o, y, mz + tz * a + nz * o];
   return { ry, at, box: (B, mat, a, y, o, sa, sy, so, opt = {}) => { const [x, , z] = at(a, y, o); B.box(mat, x, y, z, sa, sy, so, { ...opt, ry: ry + (opt.ry || 0) }); },
     pole: (B, mat, a, y, o, r, h, opt) => { const [x, , z] = at(a, y, o); pole(B, mat, x, y, z, r, h, opt); },
@@ -26,7 +26,7 @@ function frame(mx, mz, nx, nz) {
 const edge = (cx, cz, nx, nz) => frame((cx + .5 + nx * .5) * CELL, (cz + .5 + nz * .5) * CELL, nx, nz); // seen from the solid side
 
 /** Walls and hipped, tiled roofs around any set of cells. */
-function shell(B, inSet, { yE, inset = 0, over = .5, depth = 1, rise = .6, wall, tint = 1 }) {
+export function shell(B, inSet, { yE, inset = 0, over = .5, depth = 1, rise = .6, wall, tint = 1 }) {
   for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) if (inSet(cx, cz)) for (const [nx, nz] of DIRS) {
     if (inSet(cx + nx, cz + nz)) continue;
     const F = edge(cx, cz, nx, nz), tx = Math.round(Math.cos(F.ry)), tz = Math.round(-Math.sin(F.ry));
@@ -46,7 +46,7 @@ function shell(B, inSet, { yE, inset = 0, over = .5, depth = 1, rise = .6, wall,
   }
 }
 
-function windowAt(B, F, a, y, w, h, o, mat, bars) { // sliding aluminium or wooden sash
+export function windowAt(B, F, a, y, w, h, o, mat, bars) { // sliding aluminium or wooden sash
   F.box(B, mat, a, y, o - .03, w, h, .02, { uv: 1.3 }); for (const s of [-1, 1]) F.box(B, 'dry', a + s * w / 2, y, o, .05, h + .08, .07, { c: .6 }); F.box(B, 'dry', a, y, o + .01, .05, h, .05, { c: .6 }); F.box(B, 'dry', a, y + h / 2, o, w + .1, .05, .08, { grain: 'x', c: .6 }); F.box(B, 'dry', a, y - h / 2, o + .02, w + .14, .05, .13, { grain: 'x', c: .75 });
   if (bars) for (let x = -w / 2 + .1; x < w / 2; x += .12) F.pole(B, 'steel', a + x, y, o + .1, .008, h + .06);
 }
@@ -63,7 +63,7 @@ function bicycle(B, x, z, ry) {
   B.box('steel', ...p(.6, .8), .26, .2, .32, { ry }); B.box('black', ...p(.6, .82), .23, .19, .29, { ry });
 }
 
-function streetFront(B, F, cx, cz, nx, nz, L, R) {
+export function streetFront(B, F, cx, cz, nx, nz, L, R) {
   const k = rnd(cx * 3 + nx, cz * 5 + nz, 9), w = L + R, mid = (R - L) / 2, tone = .8 + rnd(cx, cz, 2) * .35, warm = rnd(cx, cz, 17), G = .5, lite = rnd(cx + nx, cz + nz, 5) < .17, win = lite ? (warm < .75 ? 'lit' : 'cool') : 'glass';
   const tint = [[1, .98, .92], [.82, .92, .9], [.95, .84, .74], [.9, .9, .92]][Math.floor(warm * 4)].map(v => v * tone);
   F.box(B, 'block', mid, .11, .02, w, .24, .1, { c: .7, uv: 1.6 }); const skin = (mat, y0, y1, o = -.02, opt = {}) => F.box(B, mat, mid, (y0 + y1) / 2, o, w, y1 - y0, .06, { tint, foot: y0 < .4 ? G : 1, uv: 2.2, ...opt });
@@ -122,7 +122,7 @@ export function buildWorld(scene, M, T) {
   return { root, lamps, doors, sway, park, items: itemMeshes(M) };
 }
 
-function upstairs(B, F, cx, cz, L, R, o, y0) {
+export function upstairs(B, F, cx, cz, L, R, o, y0) {
   const w = L + R, mid = (R - L) / 2, k = rnd(cx, cz, 41), t = .7 + rnd(cx, cz, 42) * .3, lit = rnd(cx, cz, 43); F.box(B, k < .6 ? 'mortar' : k < .8 ? 'wood' : 'tin', mid, y0 + 1.35, o, w, 2.7, .06, { c: t, uv: 2.2 });
   if (w > .9) windowAt(B, F, mid, y0 + 1.5, Math.min(1.25, w - .3), .95, o + .05, lit < .1 ? 'lit' : lit < .13 ? 'cool' : 'glass', false);
   if (k > .35 && k < .7) { F.box(B, 'iron', mid, y0 + .72, o + .3, Math.min(1.5, w), .04, .04, { tint: [.4, .42, .4] }); for (let a = -.7; a <= .7; a += .14) if (Math.abs(a) < w / 2) F.pole(B, 'iron', mid + a, y0 + .52, o + .3, .008, .42, { tint: [.4, .42, .4] }); F.box(B, 'cloth', mid + .3, y0 + .55, o + .33, .5, .5, .02, { tint: [.6, .58, .5] }); }
@@ -169,7 +169,7 @@ function playground(B, scene, M) {
   for (const [x, z] of [[24.9, 26.9], [29.1, 48.9], [24.6, 60.95]]) { const c = new THREE.CatmullRomCurve3([[0, -.2, 0], [.08, 1.4, .05], [-.06, 3, 0], [.05, 5.6, .05]].map(p => new THREE.Vector3(x + p[0], p[1], z + p[2]))), g = new THREE.TubeGeometry(c, 20, .17, 9); B.geo('beam', g, 0, 0, 0, { tint: [.7, .66, .6], uv: [3, 1] }); for (let i = 0; i < 9; i++) { const a = i * 2.4, y = 2.5 + i * .33, l = 1.5 - i * .1; bar(B, 'beam', [x, y, z], [x + Math.cos(a) * l, y + .7, z + Math.sin(a) * l], .035, [.6, .56, .5]); for (let k = 0; k < 230; k++) { const j = i * 999 + k + x, u = r(j, 6) * 6.28, w = Math.acos(2 * r(j, 7) - 1), R = .85 * Math.cbrt(r(j, 8)); leaf(x + Math.cos(a) * l * .8 + Math.sin(w) * Math.cos(u) * R, y + .65 + Math.cos(w) * R * .7, z + Math.sin(a) * l * .8 + Math.sin(w) * Math.sin(u) * R, j); } } for (let k = 0; k < 420; k++) { const a = r(k, 9 + x) * 6.28, R = Math.sqrt(r(k, 10 + x)) * 3.4, X = x + Math.cos(a) * R, Z = z + Math.sin(a) * R; if (!isMass(tile(Math.floor(X / 2), Math.floor(Z / 2)))) leaf(X, .014 + r(k, 11) * .01, Z, k + x * 7, true); } }
   const g = new THREE.BufferGeometry(); for (const [n, a, s] of [['position', P, 3], ['normal', N, 3], ['color', C, 3], ['sway', A, 2]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); g.setIndex(I); const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6, side: THREE.DoubleSide }); m.onBeforeCompile = s => { s.uniforms.uTime = U.uTime; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 sway; uniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed+=sway.x*.035*vec3(sin(uTime*1.7+sway.y),sin(uTime*2.3+sway.y*2.)*.6,cos(uTime*1.4+sway.y));'); }; const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; scene.add(o); return { swings };
 }
-function machines(B, scene, M, lamps) {
+export function machines(B, scene, M, lamps) {
   for (const m of MACHINES) { const F = frame(m.x, m.z, -m.dx, -m.dz); F.box(B, 'iron', 0, .92, 0, .84, 1.8, .56, { tint: [.72, .12, .07], uv: 2 }); F.box(B, 'black', 0, .05, 0, .8, .12, .5); F.sign(B, 5, 0, 1.64, .285, .78, .26, true, 1.1); F.sign(B, 4, 0, 1.12, .285, .74, .72, true, 1.35); F.box(B, 'steel', 0, .66, .29, .76, .05, .03); F.box(B, 'black', 0, .36, .284, .56, .2, .02); F.box(B, 'steel', .28, .58, .295, .1, .1, .02); const [x, , z] = F.at(0, 0, .75); lamps.push({ x, y: 1.25, z, c: 0xf6efc8, i: 4.2 }); }
 }
 function phoneBox(B, scene, lamps) {
@@ -180,7 +180,7 @@ function phoneBox(B, scene, lamps) {
 function crates(B) { for (const s of SPOTS) { const c = [[.8, .55, .06], [.62, .12, .06], [.1, .26, .42]][Math.floor(rnd(s.x, s.z) * 3)], ry = s.ry + (rnd(s.z, s.x) - .5) * .4, C = Math.cos(ry), S = Math.sin(ry), b = (a, y, o, w, h, d) => B.box('iron', s.x + C * a + S * o, y, s.z - S * a + C * o, w, h, d, { ry, tint: c }); for (const y of [.05, .15, .27]) for (const k of [-1, 1]) { b(0, y, k * .15, .44, .06, .02); b(k * .21, y, 0, .02, .06, .3); } for (const a of [-.21, .21]) for (const o of [-.15, .15]) b(a, .16, o, .035, .3, .035); b(0, .29, 0, .42, .02, .29); } }
 function barricade(B) { for (const [x, z] of [[1.6, 4.9], [1.6, 7]]) { for (const y of [.45, .85]) B.box('sign', x, y, z, .04, .2, 1.8, { tint: YELLOW }); for (const y of [.45, .85]) for (let i = 0; i < 5; i++) B.box('black', x + .022, y, z - .72 + i * .36, .01, .2, .13, { rx: .5 }); for (const s of [-.8, .8]) { bar(B, 'iron', [x - .25, 0, z + s], [x, 1, z + s], .02, YELLOW); bar(B, 'iron', [x + .25, 0, z + s], [x, 1, z + s], .02, YELLOW); } } }
 
-function itemMeshes(M) {
+export function itemMeshes(M) {
   const glint = c => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: c, transparent: true, opacity: .5, depthWrite: false, blending: THREE.AdditiveBlending })); s.position.y = .06; s.scale.setScalar(.3); return s; }, mk = (fn, c) => { const g = new THREE.Group(); fn(g); g.add(glint(c)); return g; }, A = (g, geo, m, x = 0, y = 0, z = 0, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; g.add(o); return o; };
   const copper = new THREE.MeshStandardMaterial({ color: 0xc9733a, metalness: .95, roughness: .28, emissive: 0x3a1a08 }), amber = new THREE.MeshPhysicalMaterial({ color: 0xd9851c, roughness: .06, clearcoat: 1, transparent: true, opacity: .88, emissive: 0x7a3c04, emissiveIntensity: .6 }), stick = new THREE.MeshStandardMaterial({ color: 0xcbb990, roughness: .8 }), tin = new THREE.MeshStandardMaterial({ color: 0x9fb39a, metalness: .7, roughness: .3, emissive: 0x0c1a12 });
   return { c: mk(g => { A(g, new THREE.CylinderGeometry(.045, .045, .008, 28), copper, 0, .045, 0, 1.25, .1); A(g, new THREE.TorusGeometry(.041, .004, 6, 28), copper, 0, .045, .003, -.32); }, 0xffa860), a: mk(g => { for (const [x, r] of [[-.07, .3], [.02, -.2], [.1, .1]]) { A(g, new THREE.CylinderGeometry(.04, .042, .012, 24), amber, x, .05, 0, 1.45, r); A(g, new THREE.CylinderGeometry(.003, .003, .12, 6), stick, x + .02, .012, .06, 1.5, r); } }, 0xffb030), p: mk(g => { A(g, new THREE.CylinderGeometry(.055, .055, .04, 28), tin, 0, .025); A(g, new THREE.CylinderGeometry(.057, .057, .014, 28), tin, 0, .05); A(g, new THREE.CylinderGeometry(.04, .04, .002, 24), new THREE.MeshStandardMaterial({ color: 0x8c1f14, roughness: .5 }), 0, .058); }, 0x9fe0b8) };

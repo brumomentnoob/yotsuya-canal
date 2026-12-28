@@ -5,7 +5,7 @@ export const U = { // uniforms shared by every custom shader
   uTime: { value: 0 }, uNoise: { value: null }, uMap: { value: null }, uMapSize: { value: new THREE.Vector2() }, uFine: { value: 1 },
 };
 
-function patch(mat, { wet = false, puddles = false, key }) {
+export function patch(mat, { wet = false, puddles = false, rain = true, key }) {
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
@@ -24,7 +24,7 @@ function patch(mat, { wet = false, puddles = false, key }) {
       ${puddles ? 'roughnessFactor=mix(max(roughnessFactor*.86,uFine>.5?.0:.42),uFine>.5?.035:.14,gPud);' : ''}
       ${wet ? 'roughnessFactor*=mix(1.,.36,max(soak,drip));' : ''}`)
       .replace('#include <normal_fragment_maps>', `${puddles ? 'vec3 flatN=normal;' : ''}\n#include <normal_fragment_maps>
-      ${puddles ? `normal=normalize(mix(normal,flatN,gPud*.96)); if(uFine>.5&&gPud>.1){ vec2 r=rings(vWP.xz)*gPud*.22; normal=normalize(normal+(viewMatrix*vec4(r.x,0.,r.y,0.)).xyz); }` : ''}`);
+      ${puddles ? `normal=normalize(mix(normal,flatN,gPud*.96)); if(${rain ? 'uFine>.5&&' : 'false&&'}gPud>.1){ vec2 r=rings(vWP.xz)*gPud*.22; normal=normalize(normal+(viewMatrix*vec4(r.x,0.,r.y,0.)).xyz); }` : ''}`);
   };
   mat.customProgramCacheKey = () => key;
   return mat;

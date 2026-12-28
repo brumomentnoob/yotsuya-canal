@@ -11,8 +11,8 @@ export class Kill {
   constructor(o) {
     Object.assign(this, o); this.t = 0; this.y0 = o.me.yaw; this.p0 = o.me.pitch; this.fov = o.cam.fov; this.said = false;
     const free = (a, n) => { let d = 0; while (d < n && o.clear(o.me.x - Math.sin(a) * (d + .3), o.me.z - Math.cos(a) * (d + .3))) d += .3; return d; }, toHer = Math.atan2(-(o.ev.gx - o.me.x), -(o.ev.gz - o.me.z)), side = Math.sign(wrap(toHer - this.y0)) || 1;
-    let best = null; const tries = o.kind === 'oiwa' ? [o.from ? toHer : null, this.shore(), this.y0 + side * 1.9, this.y0 - side * 1.9, this.y0 + side * 2.6, toHer, this.y0] : [toHer, this.y0, ...[1.6, -1.6, 3.1, .8, -.8].map(a => toHer + a)], want = o.kind === 'oiwa' ? 1 : 3;
-    for (const a of tries) { if (a === null) continue; const f = Math.min(want, free(a, want)); if (!best || f > best.f + .25) best = { a, f }; } this.yaw = best.a; this.room = best.f; this.side = side; this.back = o.kind === 'oiwa' ? Math.min(1.6, free(this.yaw + Math.PI, 1.6)) : 0;
+    let best = null; const tries = o.kind === 'oiwa' || o.kind === 'drown' ? [o.from ? toHer : null, this.shore(), this.y0 + side * 1.9, this.y0 - side * 1.9, this.y0 + side * 2.6, toHer, this.y0] : [toHer, this.y0, ...[1.6, -1.6, 3.1, .8, -.8].map(a => toHer + a)], want = o.kind === 'oiwa' || o.kind === 'drown' ? 1 : 3;
+    for (const a of tries) { if (a === null) continue; const f = Math.min(want, free(a, want)); if (!best || f > best.f + .25) best = { a, f }; } this.yaw = best.a; this.room = best.f; this.side = side; this.back = o.kind === 'oiwa' ? Math.min(1.6, free(this.yaw + Math.PI, 1.6)) : o.kind === 'clinic' ? Math.min(2.6, free(this.yaw + Math.PI, 2.6)) : 0;
   }
   /** Turn so that the canal is at your back, if there is one within reach. */
   shore() { if (!this.water) return null; for (let d = 1; d < 6; d += .5) for (let a = 0; a < 16; a++) { const b = this.y0 + a * Math.PI / 8; if (this.water(this.me.x + Math.sin(b) * d, this.me.z + Math.cos(b) * d) && Math.abs(wrap(b - this.y0)) > .9) return b; } return null; }
@@ -20,6 +20,8 @@ export class Kill {
   /** Where the camera, she and the lens should be now. */
   pose() {
     const t = this.t, F = this.fov, s = this.side, turn = this.y0 + wrap(this.yaw - this.y0) * k(t, [.1, 0], [.46, 1]);
+    if (this.kind === 'drown') return this.under(turn, F, s);
+    if (this.kind === 'clinic') return this.chair(turn, F, s);
     if (this.kind === 'oiwa') return {
       yaw: turn, pitch: k(t, [.1, this.p0], [.42, 0], [1.4, .03], [2.08, -.04], [2.5, .5], [3.1, .2]), roll: k(t, [.4, 0], [1.2, .05 * s], [2.08, .12 * s], [2.6, -.3 * s]), y: k(t, [2.08, 1.55], [2.45, .4], [2.75, .02]), back: this.back * k(t, [2.08, 0], [2.7, 1]),
       fov: F + k(t, [.1, 0], [.44, -24], [.62, -14], [1.4, -22], [2.05, -31], [2.22, 26], [3.1, 10]), shake: k(t, [.05, 0], [.14, 1], [.6, .35], [1.9, .3], [2.1, 1], [2.6, .25]),
@@ -36,11 +38,30 @@ export class Kill {
       kill: k(t, [.06, 0], [.16, .7], [.5, .12], [1.52, .15], [1.64, 1], [2.1, .3], [2.5, .05]), glitch: t > 1.6 && t < 1.76 ? .3 : 0, trail: k(t, [.1, 0], [.25, .5], [.6, .15], [1.6, .8], [2.3, .2]), drown: 0, slash: t > 1.52 && t < 1.95 ? (t - 1.52) / .43 : 0, still: 0, black: k(t, [2.6, 0], [3.2, 1]), lamp: t < .4 ? (Math.sin(t * 57) > 0 ? .9 : .1) : 0, rim: k(t, [.2, 0], [.45, 1], [2.4, .8]), cold: k(t, [.06, 0], [.3, 1]),
     };
   }
+  /** The flooded manor: the paper door beside you comes apart, and the hair takes you down under the floor. */
+  under(turn, F, s) {
+    const t = this.t, dn = k(t, [1.05, 0], [1.6, 1]), seen = (t > 1.92 && t < 2.1) || (t > 2.38 && t < 2.56) || (t > 2.84 && t < 3.0) ? 1 : 0;
+    return {
+      yaw: turn, pitch: k(t, [.1, this.p0], [.38, 0], [1.0, -.12], [1.45, -.5], [1.66, .4], [1.9, .04], [3.1, .1]), roll: k(t, [.3, 0], [1.0, .16 * s], [1.6, .55 * s], [2.3, -.22 * s], [3.1, .1 * s]), y: k(t, [.7, 1.55], [1.1, 1.2], [1.55, .02], [1.8, -.32], [3.1, -.62]), back: 0,
+      fov: F + k(t, [.08, 0], [.36, -20], [.9, -10], [1.4, 18], [1.9, -6], [3.1, -16]), shake: k(t, [.05, 0], [.12, 1], [.5, .3], [1.0, .5], [1.5, .9], [1.8, .1]),
+      her: (t > .1 && t < 1.5) || !!seen, d: t < 1.5 ? k(t, [.1, 1.3], [.36, .5], [1.0, .44], [1.5, .62]) : .4 - .05 * (t - 1.9), up: t < 1.5 ? k(t, [.3, -.02], [1.4, .16]) : .01, tilt: k(t, [.4, 0], [.9, .5]) * s + (seen ? Math.floor(t * 2.2) % 2 * -1.2 * s : 0), jaw: seen ? 1.2 : k(t, [.5, 0], [1.1, .8]), mode: 'scare', bare: 1,
+      hair: k(t, [.45, 0], [1.0, .95], [1.6, 1], [2.0, .42], [3.1, .7]), hand: k(t, [.7, 0], [1.05, .9], [1.5, 1], [1.7, 0]), shears: 0, prompt: 0,
+      kill: k(t, [.05, 0], [.13, 1], [.5, .25], [1.0, .4], [1.5, 1], [1.8, .1]), glitch: t < .28 || seen ? .3 : 0, trail: k(t, [.1, 0], [.3, .7], [.9, .5], [1.5, .8], [2.0, .45]), drown: k(t, [1.42, 0], [1.6, 1]), slash: 0, still: 0, black: k(t, [1.5, 0], [1.72, .38], [2.9, .5], [3.2, 1]), lamp: t < .42 ? (Math.sin(t * 61) > 0 ? .9 : .15) : 0, rim: k(t, [.2, 0], [.4, 1], [1.5, .8], [1.75, 0]), cold: t > 1.5 ? seen * 1.5 : k(t, [.1, 0], [.3, 1]), dn,
+    };
+  }
+  /** The clinic: pulled over backwards, along the floor, and when the lights come back you are in the chair. */
+  chair(turn, F, s) {
+    const t = this.t, sat = t >= 1.16, blink = (t > 1.04 && t < 1.2) ? 1 : 0, lamp = sat ? (t < 1.34 ? +(Math.sin(t * 90) > .2) : .82 + .18 * Math.sin(t * 47) * Math.sin(t * 13)) : 0;
+    if (!sat) return { yaw: turn, pitch: k(t, [.05, this.p0], [.22, .1], [.42, .55], [.7, .16], [1.1, .3]), roll: k(t, [.2, 0], [.45, .22 * s], [.8, -.12 * s], [1.1, .1 * s]), y: k(t, [.14, 1.55], [.46, .42]), back: this.back * k(t, [.3, 0], [1.1, 1]), fov: F + k(t, [.06, 0], [.4, 20], [1.1, 8]), shake: k(t, [.03, 0], [.1, .8], [.45, 1], [1.1, .7]),
+      her: t > .05, d: 0, off: k(t, [.05, .95], [.4, .8], [1.1, 1.0]), up: 0, tilt: 0, jaw: 0, mode: 'hunt', bare: 1, hair: 0, hand: 0, shears: 0, prompt: this.ev.why === 'caught' && t < .9 ? 1 : 0, kill: k(t, [.05, 0], [.14, .8], [.6, .5], [1.1, .9]), glitch: .1, trail: .5, drown: 0, slash: 0, still: 0, black: blink, lamp: t < .4 ? .6 : 0, rim: .8, cold: .8, slide: k(t, [.4, 0], [1.1, 1]) };
+    return { seat: true, yaw: this.seat.yaw, pitch: k(t, [1.2, .86], [1.42, .74], [1.85, .16], [2.6, .06]), roll: k(t, [1.2, -.12 * s], [2.2, .06 * s]), y: this.seat.y, back: 0, fov: F + k(t, [1.2, -6], [2.0, -20], [2.6, -30]), shake: .1, her: t > 1.42, d: k(t, [1.42, .95], [2.1, .56], [2.6, .46]), up: k(t, [1.42, .12], [2.2, .02]), tilt: .22 * s, jaw: 0, mode: 'hunt', bare: 1, hair: 0, hand: 0, shears: k(t, [1.6, 0], [2.02, .5], [2.36, .5], [2.52, 1]), prompt: 0,
+      kill: k(t, [1.2, .8], [1.4, .05], [2.3, .1], [2.46, 1]), glitch: 0, trail: .15, drown: 0, slash: t > 2.3 && t < 2.6 ? (t - 2.3) / .34 : 0, still: k(t, [2.5, 0], [2.56, 1]), black: Math.max(blink, k(t, [3.12, 0], [3.2, 1])), lamp: 0, rim: 0, cold: 1.25 * lamp, bulb: lamp };
+  }
   /** Camera and her feet. Call before she is animated. */
   stage(R) {
-    const p = this.p = this.pose(), { cam, me, t } = this, a = (this.calm ? .2 : 1) * p.shake; const f0 = this.from ? k(t, [.02, 1], [.34, 0]) : 0; cam.position.set(me.x + (this.from?.x || 0) * f0 * .5 + Math.sin(p.yaw) * p.back + jit(t, 24, 1) * .022 * a, me.y + p.y + jit(t, 24, 2) * .022 * a, me.z + (this.from?.z || 0) * f0 * .5 + Math.cos(p.yaw) * p.back + jit(t, 24, 3) * .022 * a);
+    const p = this.p = this.pose(), { cam, me, t } = this, a = (this.calm ? .2 : 1) * p.shake; const X = p.seat ? this.seat.x : me.x, Y = p.seat ? 0 : me.y, Z = p.seat ? this.seat.z : me.z, f0 = this.from && !p.seat ? k(t, [.02, 1], [.34, 0]) : 0; cam.position.set(X + (this.from?.x || 0) * f0 * .5 + Math.sin(p.yaw) * p.back + jit(t, 24, 1) * .022 * a, Y + p.y + jit(t, 24, 2) * .022 * a, Z + (this.from?.z || 0) * f0 * .5 + Math.cos(p.yaw) * p.back + jit(t, 24, 3) * .022 * a);
     cam.rotation.set(p.pitch + jit(t, 24, 4) * .035 * a, p.yaw + jit(t, 24, 5) * .035 * a, p.roll + jit(t, 24, 6) * .05 * a); const f = this.calm ? this.fov + (p.fov - this.fov) * .5 : p.fov; if (Math.abs(cam.fov - f) > .02) { cam.fov = f; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(true);
-    R.visible = p.her; const d = p.off || p.d + .1; R.position.set(me.x - Math.sin(p.yaw) * d, me.y, me.z - Math.cos(p.yaw) * d); R.rotation.y = p.off && t > 2.0 ? p.yaw + Math.PI : p.yaw;
+    R.visible = p.her; const d = (p.off || p.d + .1) - (p.slide ? p.back : 0); R.position.set(X - Math.sin(p.yaw) * d, Y, Z - Math.cos(p.yaw) * d); R.rotation.y = p.off && !p.slide && t > 2.0 ? p.yaw + Math.PI : p.yaw;
   }
   /** Her face, held exactly in front of the lens. Call after she is animated. */
   pin(ghost, rim) {

@@ -1,9 +1,11 @@
 // The neighbourhood as a tile map. Shared by the server, solo play and the renderer.
 //   #  house lot   .  street   p  park   r  room   d  sliding door
 //   R  railway     =  level crossing     X  road that runs off into the fog
+//   s  stair       u  underpass  h  hallway  1 2 3  fire doors       (chapter two)
 import { chooseHides } from './spots.js';
+import { CLINIC } from './clinic.js';
 export const CELL = 2;
-export const MAP = [
+const TOWN = [
   '########################',
   '########################',
   'X......................X',
@@ -37,64 +39,85 @@ export const MAP = [
   '##########....##########',
   '########################',
 ];
-export const W = MAP[0].length, H = MAP.length;
-export const COINS_NEEDED = 5;
-export const START = { x: 24, z: 60.6 };
-export const PHONE = { x: 25, z: 7.35, r: .62 };
-export const TAXI = { x: 24.5, z: 4.9 };
+/** Everything below belongs to whichever chapter is in use. A server can run rooms in different chapters, so each Sim calls useChapter before it does anything. */
+export let chapter = 0, MAP, W, H, COINS_NEEDED, START, PHONE, TAXI, DOORS, walkCells, POLES, SPOTS, MACHINES, HIDES, BREAKERS, FIRE, EXIT, EXAM;
+let COLLIDERS, CAR;
 export const RAIL_Z0 = 30, RAIL_Z1 = 34;
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export const tile = (cx, cz) => (cz < 0 || cz >= H || cx < 0 || cx >= W) ? '#' : MAP[cz][cx];
 export const tileAt = (x, z) => tile(Math.floor(x / CELL), Math.floor(z / CELL));
-export const isRoom = t => t === 'r' || t === 'd';
-export const isMass = t => t === '#' || isRoom(t);
-/** env: {train, taxi} says what is in the way right now */
-export const canStand = (t, env) => t === '.' || t === 'p' || t === 'r' || t === 'd' || (t === '=' && !env?.train);
-const blocksSight = (t, env) => t === '#' || ((t === 'R' || t === '=') && env?.train);
+export const isRoom = t => t === 'r' || t === 'd' || t === 'u' || t === 'h' || t === '1' || t === '2' || t === '3';
+export const isMass = t => t === '#' || (chapter !== 2 && isRoom(t));
+/** env: {train, taxi, shut, exit} says what is in the way right now; shut is a bit for each closed fire door */
+const shut = (t, env) => t >= '1' && t <= '3' && !!((env?.shut || 0) >> (t - 1) & 1);
+export const canStand = (t, env) => t === '.' || t === 'p' || t === 'r' || t === 'd' || (t === '=' && !env?.train) || t === 's' || t === 'u' || t === 'h' || (t >= '1' && t <= '3' && !shut(t, env)) || (t === 'X' && chapter === 2 && !!env?.exit);
+const blocksSight = (t, env) => t === '#' || shut(t, env) || (t === 'X' && chapter === 2 && !env?.exit) || ((t === 'R' || t === '=') && env?.train);
 export const centre = (cx, cz) => ({ x: (cx + .5) * CELL, z: (cz + .5) * CELL });
 
 /** Trains keep their own time: bells, then seven seconds of steel, every 80 seconds. */
 export const TRAIN = { period: 80, warn: 8, pass: 7, offset: 48 };
 export function trainAt(t) {
+  if (chapter === 2) return { warn: false, pass: false, k: 9, dir: 1 };
   const k = (t + TRAIN.offset) % TRAIN.period;
   return { warn: k < TRAIN.warn + TRAIN.pass, pass: k >= TRAIN.warn && k < TRAIN.warn + TRAIN.pass, k: (k - TRAIN.warn) / TRAIN.pass, dir: Math.floor((t + TRAIN.offset) / TRAIN.period) % 2 ? 1 : -1 };
 }
 
-export const DOORS = [];
-export const walkCells = [];
-for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
-  if (canStand(tile(cx, cz))) walkCells.push([cx, cz]);
-  if (tile(cx, cz) === 'd') { const [dx, dz] = DIRS.find(([a, b]) => tile(cx + a, cz + b) === '.'); DOORS.push({ cx, cz, dx, dz, x: (cx + .5 + dx * .5) * CELL, z: (cz + .5 + dz * .5) * CELL }); }
-}
 const walls = (cx, cz) => DIRS.filter(([a, b]) => tile(cx + a, cz + b) === '#');
 const far = (list, p, d) => list.every(q => Math.hypot(q.x - p.x, q.z - p.z) >= d);
-
-/** Utility poles stand against walls, evenly spaced; every one carries a street lamp. */
-const MCELL = new Set(['5,3', '17,14', '6,17', '18,17', '11,30', '14,3']);
-export const POLES = [];
-for (const [cx, cz] of walkCells) {
-  if (tile(cx, cz) !== '.' || cz > 28 || MCELL.has(cx + ',' + cz)) continue; const w = walls(cx, cz), c = centre(cx, cz); if (!w.length || w.length > 2) continue;
-  const [dx, dz] = w[0], p = { x: c.x + dx * .8, z: c.z + dz * .8, dx, dz, r: .17 };
-  if (far(POLES, p, 9.5) && far(DOORS, p, 2.6) && far([PHONE], p, 3) && Math.abs(p.z - 32) > 3) { p.lit = (cx * 7 + cz * 5) % 6 !== 0; POLES.push(p); }
-}
 /** Places something could have been left: dead ends and corners first. */
-export const SPOTS = [];
-for (const min of [3, 2, 1]) for (const [cx, cz] of walkCells) {
-  const t = tile(cx, cz), w = walls(cx, cz); if (w.length < min || t === 'd' || t === '=' || cz < 4 || cz > 28 || SPOTS.length > 25) continue;
-  const c = centre(cx, cz), [dx, dz] = w[w.length - 1], p = { x: c.x + dx * .66, z: c.z + dz * .66, ry: Math.atan2(-dx, -dz), r: .24 };
-  if (far(SPOTS, p, 5.2) && far(POLES, p, 1.5) && !MCELL.has(cx + ',' + cz) && far(DOORS, p, 1.6)) SPOTS.push(p);
+function chooseSpots(taken, max, ok, clear) {
+  const out = []; for (const min of [3, 2, 1]) for (const [cx, cz] of walkCells) {
+    const t = tile(cx, cz), w = walls(cx, cz); if (w.length < min || t === 'd' || t === '=' || !ok(t, cx, cz) || out.length > max) continue;
+    const c = centre(cx, cz), [dx, dz] = w[w.length - 1], p = { x: c.x + dx * .66, z: c.z + dz * .66, ry: Math.atan2(-dx, -dz), r: .24 };
+    if (far(out, p, 5.2) && far(taken, p, 1.5) && clear(cx, cz) && far(DOORS, p, 1.6)) out.push(p);
+  } return out;
 }
-/** Drink machines: [cell x, cell z, wall side]. They hum, and they light the street. */
-export const MACHINES = [[5, 3, 0, 1], [17, 14, 0, -1], [6, 17, 0, 1], [18, 17, 0, 1], [11, 30, 0, 1]].map(([cx, cz, dx, dz]) => ({ x: (cx + .5 + dx * .33) * CELL, z: (cz + .5 + dz * .33) * CELL, dx, dz, r: .46 }));
-/** Where a person can fold themselves away: wardrobes indoors, steel lockers out in the street. */
-export const HIDES = chooseHides({ cells: walkCells, centre,
-  ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && cz > 3 && cz < 30 && !(pass === 1 && tile(cx, cz) !== '.'), wall: (cx, cz) => tile(cx, cz) === '#', kind: (cx, cz) => tile(cx, cz) === 'r' ? 'closet' : 'locker',
-  gap: 6.5, max: 15, avoid: [...POLES.map(p => ({ ...p, d: 1.3 })), ...SPOTS.map(p => ({ ...p, d: 1.5 })), ...MACHINES.map(p => ({ ...p, d: 1.8 })), ...DOORS.map(d => ({ ...d, d: 1.75 })), ...[[6.45, 24.8], [44.6, 28.45], [28.6, 34.6], [18.6, 58.4], [9.5, 45.1], [29, 7.6]].map(([x, z]) => ({ x, z, d: 1.9 })), ...[[8, 9], [15, 9], [2, 14], [21, 17], [8, 22], [19, 23], [9, 29]].map(([a, b]) => ({ ...centre(a, b), d: 1.5 })), { ...PHONE, d: 4 }, { ...START, d: 5 }],
-});
-const COLLIDERS = [...POLES, ...SPOTS, ...MACHINES, ...HIDES, PHONE], CAR = [-1.6, -.5, .6, 1.6].map(d => ({ x: TAXI.x + d, z: TAXI.z, r: .92 }));
+const machine = ([cx, cz, dx, dz]) => ({ x: (cx + .5 + dx * .33) * CELL, z: (cz + .5 + dz * .33) * CELL, dx, dz, r: .46 }); // [cell x, cell z, wall side]
+const town = {
+  MAP: TOWN, COINS_NEEDED: 5, START: { x: 24, z: 60.6 }, PHONE: { x: 25, z: 7.35, r: .62 }, TAXI: { x: 24.5, z: 4.9 }, BREAKERS: [], FIRE: [], EXIT: null, EXAM: null,
+  fill(c) {
+    const MCELL = new Set(['5,3', '17,14', '6,17', '18,17', '11,30', '14,3']), P = c.POLES = []; // utility poles stand against walls, evenly spaced; every one carries a street lamp
+    for (const [cx, cz] of walkCells) {
+      if (tile(cx, cz) !== '.' || cz > 28 || MCELL.has(cx + ',' + cz)) continue; const w = walls(cx, cz), q = centre(cx, cz); if (!w.length || w.length > 2) continue;
+      const [dx, dz] = w[0], p = { x: q.x + dx * .8, z: q.z + dz * .8, dx, dz, r: .17 };
+      if (far(P, p, 9.5) && far(DOORS, p, 2.6) && far([PHONE], p, 3) && Math.abs(p.z - 32) > 3) { p.lit = (cx * 7 + cz * 5) % 6 !== 0; P.push(p); }
+    }
+    c.SPOTS = chooseSpots(P, 25, (t, cx, cz) => cz >= 4 && cz <= 28, (cx, cz) => !MCELL.has(cx + ',' + cz)); c.MACHINES = [[5, 3, 0, 1], [17, 14, 0, -1], [6, 17, 0, 1], [18, 17, 0, 1], [11, 30, 0, 1]].map(machine);
+    c.HIDES = chooseHides({ cells: walkCells, centre, ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && cz > 3 && cz < 30 && !(pass === 1 && tile(cx, cz) !== '.'), wall: (cx, cz) => tile(cx, cz) === '#', kind: (cx, cz) => tile(cx, cz) === 'r' ? 'closet' : 'locker', gap: 6.5, max: 15,
+      avoid: [...P.map(p => ({ ...p, d: 1.3 })), ...c.SPOTS.map(p => ({ ...p, d: 1.5 })), ...c.MACHINES.map(p => ({ ...p, d: 1.8 })), ...DOORS.map(d => ({ ...d, d: 1.75 })), ...[[6.45, 24.8], [44.6, 28.45], [28.6, 34.6], [18.6, 58.4], [9.5, 45.1], [29, 7.6]].map(([x, z]) => ({ x, z, d: 1.9 })), ...[[8, 9], [15, 9], [2, 14], [21, 17], [8, 22], [19, 23], [9, 29]].map(([a, b]) => ({ ...centre(a, b), d: 1.5 })), { ...PHONE, d: 4 }, { ...START, d: 5 }] });
+    c.COLLIDERS = [...P, ...c.SPOTS, ...c.MACHINES, ...c.HIDES, PHONE];
+  },
+};
+const clinic = { ...CLINIC,
+  fill(c) {
+    c.BREAKERS = CLINIC.BREAKERS.map(([cx, cz, dx, dz]) => ({ x: (cx + .5 + dx * .44) * CELL, z: (cz + .5 + dz * .44) * CELL, dx, dz })); c.FIRE = []; for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) { const t = tile(cx, cz); if (t >= '1' && t <= '3') c.FIRE[t - 1] = { ...centre(cx, cz), cx, cz, dx: canStand(tile(cx + 1, cz)) ? 1 : 0, dz: canStand(tile(cx, cz + 1)) ? 1 : 0 }; }
+    c.TUBES = CLINIC.TUBES.map(([cx, cz, along]) => ({ ...centre(cx, cz), along })); c.POLES = c.TUBES.map(p => ({ ...p, dx: 0, dz: 0, lit: true })); c.MACHINES = CLINIC.MACHINES.map(machine); const solid = [...c.MACHINES, ...c.BREAKERS, ...c.FIRE, { ...EXAM, d: 2 }];
+    c.SPOTS = chooseSpots(solid, 20, (t, cx, cz) => cz > 2 && cz < 28 && 'ruh.'.includes(t), (cx, cz) => far([EXAM], centre(cx, cz), 1.9) && far(c.MACHINES, centre(cx, cz), 1.6));
+    c.HIDES = chooseHides({ cells: walkCells, centre, ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && !(pass === 1 && !'hu'.includes(tile(cx, cz))) && cz > 3, wall: (cx, cz) => tile(cx, cz) === '#', kind: () => 'locker', gap: 6, max: 15,
+      avoid: [...c.SPOTS.map(p => ({ ...p, d: 1.5 })), ...solid.map(p => ({ ...p, d: p.d || 1.6 })), ...DOORS.map(d => ({ ...d, d: 1.75 })), { x: EXIT.x, z: EXIT.z, d: 3 }, { ...START, d: 5 }] });
+    c.COLLIDERS = [...c.SPOTS, ...c.MACHINES, ...c.HIDES, EXAM];
+  },
+};
+export let TUBES;
+const ready = {};
+/** Make chapter n the current map. Cheap after the first time. */
+export function useChapter(n) {
+  n = n === 2 ? 2 : 1; if (n === chapter) return; chapter = n; let c = ready[n];
+  if (!c) {
+    c = ready[n] = { ...(n === 2 ? clinic : town) }; ({ MAP, START, PHONE, TAXI, EXIT, EXAM } = c); W = c.W = MAP[0].length; H = c.H = MAP.length; DOORS = c.DOORS = []; walkCells = c.walkCells = [];
+    for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
+      if (canStand(tile(cx, cz))) walkCells.push([cx, cz]);
+      if (tile(cx, cz) === 'd') { const [dx, dz] = DIRS.find(([a, b]) => n === 2 ? canStand(tile(cx + a, cz + b)) : tile(cx + a, cz + b) === '.'), o = n === 2 ? 0 : .5; DOORS.push({ cx, cz, dx, dz, x: (cx + .5 + dx * o) * CELL, z: (cz + .5 + dz * o) * CELL }); }
+    }
+    c.fill(c); c.CAR = [-1.6, -.5, .6, 1.6].map(d => ({ x: TAXI.x + d, z: TAXI.z, r: .92 }));
+  }
+  ({ MAP, W, H, COINS_NEEDED, START, PHONE, TAXI, DOORS, walkCells, POLES, SPOTS, MACHINES, HIDES, BREAKERS, FIRE, EXIT, EXAM, COLLIDERS, CAR, TUBES = [] } = c);
+}
 
-export function floorY(x, z) { const t = tileAt(x, z); return t === 'r' ? .12 : t === '=' ? .06 : 0; }
+/** How deep the underpass lies, and the two flights of stairs that lead to it: [z at the top, z at the bottom]. */
+export const DEEP = 2.4, FLIGHTS = [[58, 54], [38, 42]];
+export function floorY(x, z) { const t = tileAt(x, z); if (chapter === 2) { if (t === 'u') return -DEEP; if (t !== 's') return 0; const [a, b] = z > 48 ? FLIGHTS[0] : FLIGHTS[1]; return -DEEP * Math.min(1, Math.max(0, (z - a) / (b - a))); } return t === 'r' ? .12 : t === '=' ? .06 : 0; }
 
 export function resolve(x, z, r, env) {
   for (let pass = 0; pass < 2; pass++) {
@@ -123,3 +146,4 @@ export function findPath(ax, az, bx, bz, env) {
   }
   return null;
 }
+useChapter(1);

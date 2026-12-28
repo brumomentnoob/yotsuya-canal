@@ -15,7 +15,7 @@
     "start:https": "node server/index.js --https",
     "dev": "node server/dev.js",
     "build:solo": "vite build --mode standalone",
-    "test": "node test/sim.test.js"
+    "test": "node test/sim.test.js && node test/chapter2.test.js"
   },
   "dependencies": {
     "@fontsource/zen-antique": "^6.0.0",

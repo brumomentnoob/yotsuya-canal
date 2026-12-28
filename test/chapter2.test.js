@@ -1,0 +1,27 @@
+// A bot works through the clinic from start to finish.
+import assert from 'node:assert';
+import { Sim, RULES } from '../shared/sim.js';
+import * as M from '../shared/map.js';
+const step = (s, id, goal, dt, run) => {
+  const p = s.players.get(id); if (p.state !== 'up' || p.hide >= 0 || s.asking(p)) return false; const way = M.findPath(p.x, p.z, goal.x, goal.z, s.env); if (!way) return false;
+  const n = way.length > 1 ? way[0] : goal, d = Math.hypot(n.x - p.x, n.z - p.z), k = Math.min(1, (run ? RULES.sprint : RULES.walk) * dt / (d || 1)), [x, z] = M.resolve(p.x + (n.x - p.x) * k, p.z + (n.z - p.z) * k, RULES.radius, s.env);
+  s.input(id, { x, z, yaw: Math.atan2(-(n.x - p.x), -(n.z - p.z)), pitch: 0, light: true, moving: true, sprint: run }); return Math.hypot(goal.x - x, goal.z - z) < 1.3;
+};
+let wins = 0; const times = [], N = 40, seen = {};
+for (let r = 0; r < N; r++) {
+  const s = new Sim({ solo: true, seed: 300 + r, chapter: 2 }); s.addPlayer('a', 'A', 0); const p = s.players.get('a'); assert.equal(s.items.filter(o => o.kind === 'key').length, 3);
+  for (let t = 0; t < 1500 && s.phase === 'play'; t += .05) {
+    const g = s.ghost, key = s.items.find(o => o.kind === 'key'), b = M.BREAKERS.findIndex((_, i) => !s.night.on[i]), goal = key ? M.SPOTS[key.i] : b >= 0 ? M.BREAKERS[b] : s.env.exit ? { x: 24, z: 3 } : { x: M.EXIT.x, z: 7 };
+    if (s.asking(p) && g.ask.left < g.ask.of - 2) s.act('a', 'answer', p.soso < 3 ? 'soso' : 'yes'); if (s.asking(p) && p.soso >= 3 && p.candy) s.act('a', 'candy');
+    if (step(s, 'a', goal, .05, g.mode === 'hunt' || g.mode === 'confused') && !(goal.z === 3)) s.act('a', 'use'); s.tick(.05); for (const e of s.drain()) seen[e.type] = (seen[e.type] || 0) + 1; s.snapshot();
+  } if (s.phase === 'won') { wins++; times.push(Math.round(s.t)); }
+}
+console.log(`midnight clinic: bot escapes ${wins}/${N}, in ${Math.min(...times)}-${Math.max(...times)} s`, Object.keys(seen).length, 'kinds of event'); assert(wins > 4); assert(seen.heardYou && seen.blackout && seen.exit);
+const two = (f, x = 13, z = 31) => { const s = new Sim({ seed: 5, chapter: 2 }); s.addPlayer('a', 'A', 0); s.addPlayer('b', 'B', 1); const a = s.players.get('a'), b = s.players.get('b'); a.x = x; a.z = z; Object.assign(s.ghost, { x: x - 1.5, z, mode: 'approach', target: 'a' }); s.startAsk(a); f(s, a, b); };
+two((s, a) => { s.act('a', 'answer', 'no'); assert.equal(a.state, 'down'); assert(s.drain().some(e => e.type === 'player_downed' && e.why === 'answer')); });
+two((s, a) => { s.act('a', 'answer', 'soso'); assert.equal(s.ghost.mode, 'confused'); assert.equal(s.ghost.timer, 5); });
+two((s, a) => { s.act('a', 'candy'); assert.equal(s.ghost.mode, 'candy'); });
+two((s, a, b) => { const k = M.BREAKERS[0]; b.x = k.x - .8; b.z = k.z; s.act('b', 'use'); assert(s.night.on[0]); s.act('b', 'use'); assert(!s.night.on[0] && s.night.dark > 5 && s.ghost.mode === 'confused', 'a friend cutting the fuse saves you'); });
+{ const d = M.FIRE[0], s = new Sim({ seed: 5, chapter: 2 }); s.addPlayer('a', 'A', 0); s.addPlayer('b', 'B', 1); const a = s.players.get('a'), b = s.players.get('b'); a.x = d.x + 2; a.z = d.z; b.x = d.x + 1.6; b.z = d.z; Object.assign(s.ghost, { x: d.x - 2, z: d.z, mode: 'hunt', target: 'a', bare: true }); s.act('b', 'use'); assert.equal(s.ghost.mode, 'trapped'); assert(!M.lineOfSight(a.x, a.z, s.ghost.x, s.ghost.z, s.env)); for (let i = 0; i < 300; i++) s.tick(.05); assert.equal(s.env.shut, 0); }
+{ const a = new Sim({ seed: 1, chapter: 1 }), b = new Sim({ seed: 1, chapter: 2 }), c = new Sim({ seed: 1, chapter: 1 }); for (const s of [a, b, c]) s.addPlayer('x', 'X', 0); for (let i = 0; i < 4000; i++) { a.tick(.05); b.tick(.05); } for (let i = 0; i < 4000; i++) c.tick(.05); assert.deepEqual(a.snapshot(), c.snapshot()); }
+console.log('chapter two: ok');
