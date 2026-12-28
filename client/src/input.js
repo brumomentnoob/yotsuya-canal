@@ -4,7 +4,7 @@ export const isTouch = () => matchMedia('(pointer: coarse)').matches || (navigat
 
 export class Input {
   constructor(canvas, on) { // on: {use, lamp, burn, ping, pause, talk, wheel}
-    this.c = canvas; this.on = on; this.keys = new Set(); this.mx = this.my = 0; this.dx = this.dy = 0; this.run = false; this.hold = false; this.active = false; this.sens = 1; this.locked = false; this.wheel = null; this.touch = isTouch(); this.look = null; this.stick = null; this.runLock = false;
+    this.c = canvas; this.on = on; this.keys = new Set(); this.mx = this.my = 0; this.dx = this.dy = 0; this.run = false; this.hold = false; this.breath = false; this.active = false; this.sens = 1; this.locked = false; this.wheel = null; this.touch = isTouch(); this.look = null; this.stick = null; this.runLock = false;
     const K = { KeyF: 'lamp', KeyQ: 'burn' };
     addEventListener('keydown', e => {
       if (!this.active || /INPUT|SELECT/.test(e.target.tagName)) return; if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); this.setTouch(false); if (e.repeat) return; this.keys.add(e.code);
@@ -20,7 +20,7 @@ export class Input {
     });
     addEventListener('pointermove', e => this.move(e)); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => this.up(e));
     const press = (id, down, up) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch { /* already released */ } b.classList.add('on'); down(); }); for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => { b.classList.remove('on'); up?.(); }); };
-    press('bUse', () => { this.hold = true; on.use(); }, () => { this.hold = false; }); press('bLamp', on.lamp); press('bBurn', on.burn); press('bTalk', () => on.talk(true), () => on.talk(false)); press('bMenu', on.pause);
+    press('bUse', () => { this.hold = true; on.use(); }, () => { this.hold = false; }); press('bLamp', on.lamp); press('bBreath', () => { this.breath = true; }, () => { this.breath = false; }); press('bBurn', on.burn); press('bTalk', () => on.talk(true), () => on.talk(false)); press('bMenu', on.pause);
     press('bPing', () => { $('wheel').hidden = !$('wheel').hidden; }); press('bRun', () => { this.runLock = !this.runLock; }, () => $('bRun').classList.toggle('on', this.runLock));
     $('wheel').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { $('wheel').hidden = true; on.ping(b.dataset.p); }));
     document.addEventListener('contextmenu', e => this.active && e.preventDefault()); document.addEventListener('gesturestart', e => e.preventDefault());
@@ -40,10 +40,10 @@ export class Input {
   openWheel() { this.wheel = { x: 0, y: 0, pick: null }; $('wheel').hidden = false; }
   pickWheel() { const w = this.wheel, l = Math.hypot(w.x, w.y); if (l > 90) { w.x *= 90 / l; w.y *= 90 / l; } w.pick = l < 22 ? null : w.y < 0 && Math.abs(w.x) < -w.y * 1.4 ? 'here' : w.x < 0 ? 'run' : 'quiet'; $('wheel').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.p === w.pick)); }
   closeWheel(send) { if (!this.wheel) return; const p = this.wheel.pick; this.wheel = null; $('wheel').hidden = true; $('wheel').querySelectorAll('.sel').forEach(b => b.classList.remove('sel')); if (send && p) this.on.ping(p); }
-  release() { this.keys.clear(); this.hold = false; this.mx = this.my = 0; this.stick = this.look = null; this.push = false; this.closeWheel(false); this.on.talk(false); }
+  release() { this.keys.clear(); this.hold = this.breath = false; this.mx = this.my = 0; this.stick = this.look = null; this.push = false; this.closeWheel(false); this.on.talk(false); }
   setActive(a) { this.active = a; if (a) this.lock(); else { this.release(); if (this.locked) document.exitPointerLock(); } }
   read() {
     const k = this.keys, h = (...c) => c.some(x => k.has(x)) ? 1 : 0; let x = h('KeyD', 'ArrowRight') - h('KeyA', 'ArrowLeft') + this.mx, y = h('KeyS', 'ArrowDown') - h('KeyW', 'ArrowUp') + this.my; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } if (l < .12) x = y = 0;
-    if (!l) { this.runLock = false; if (this.touch) $('bRun').classList.remove('on'); } const o = { x, y, dx: this.dx, dy: this.dy, run: !!(h('ShiftLeft', 'ShiftRight') || this.runLock || this.push), hold: this.hold }; this.dx = this.dy = 0; return o;
+    if (!l) { this.runLock = false; if (this.touch) $('bRun').classList.remove('on'); } const o = { x, y, dx: this.dx, dy: this.dy, run: !!(h('ShiftLeft', 'ShiftRight') || this.runLock || this.push), hold: this.hold, breath: this.breath || k.has('Space') }; this.dx = this.dy = 0; return o;
   }
 }

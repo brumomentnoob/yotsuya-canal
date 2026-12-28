@@ -1,7 +1,8 @@
 // Pillar 1: the district, built plank by plank from the tile map.
 import * as THREE from 'three';
-import { MAP, W, H, CELL, tile, isRoom, isMass, DOORS, bridgeY, floorY, WELL, PILLARS, GATE_X, GATE_Z, centre } from '../../shared/map.js';
+import { MAP, W, H, CELL, tile, isRoom, isMass, DOORS, bridgeY, floorY, WELL, PILLARS, GATE_X, GATE_Z, centre, HIDES } from '../../shared/map.js';
 import { Batch } from './batch.js';
+import { buildHides } from './hideaway.js';
 import { U } from './materials.js';
 import { ofudaTex } from './textures.js';
 import { makeChochin } from './lantern.js';
@@ -144,7 +145,7 @@ export function buildWorld(scene, M, T) {
   }
 
   torii(B, scene, M, sway);
-  props(B, scene, M, T, lamps, sway);
+  props(B, scene, M, T, lamps, sway); buildHides(B, frame, HIDES);
   const willows = willow(scene, M, T);
   B.build(M, root); root.updateMatrixWorld(true);
 

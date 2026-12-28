@@ -2,6 +2,7 @@
 // so collision, line of sight and what you see can never disagree.
 //   #  building    .  alley        ~  canal      =  arched bridge
 //   r  tatami room d  shoji door   W  old well   X  beyond the sealed torii gate
+import { chooseHides } from './spots.js';
 export const CELL = 2;
 export const MAP = [
   '########################',
@@ -96,7 +97,7 @@ export function resolve(x, z, r, gateOpen) {
         if (o) { x += o[1] * (o[0] + r); z += o[2] * (o[0] + r); }
       }
     }
-    for (const p of PILLARS) {
+    for (const p of SOLID) {
       const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1e-6, m = p.r + r;
       if (d < m) { x = p.x + dx / d * m; z = p.z + dz / d * m; }
     }
@@ -146,3 +147,10 @@ export function ofudaPose(i) {
   const [dx, dz] = [[0, -1], [-1, 0], [1, 0], [0, 1]].find(([a, b]) => tile(cx + a, cz + b) === '#');
   return { x: c.x + dx * .86, z: c.z + dz * .86, y: floorY(c.x, c.z) + 1.35, ry: Math.atan2(-dx, -dz) };
 }
+
+/** Where a person can fold themselves away: wardrobes indoors, great sake tubs in the alleys. */
+export const HIDES = chooseHides({ cells: walkCells, centre,
+  ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && cz > 4 && !(pass === 1 && tile(cx, cz) !== '.'), wall: (cx, cz) => tile(cx, cz) === '#', kind: (cx, cz) => tile(cx, cz) === 'r' ? 'closet' : 'tub',
+  gap: 6.5, max: 15, avoid: [...[[10.4, 6.5], [36.9, 7.2], [4.45, 13], [29.5, 25], [13.6, 39.5], [40, 35.5], [4.5, 55.4], [15.5, 57.6], [27.4, 42.5], [4.4, 29], [42.5, 28.5], [19.7, 17.4], [31.7, 19], [5.7, 41], [43.6, 41.5], [15.7, 48], [35.7, 20.6], [39.4, 41.2], [20.6, 58.4], [20.5, 7.4], [27.5, 7.4], [14.5, 61.5], [35, 25.3], [33.4, 11.4], [8.6, 24.5], [13.3, 34.5], [27.4, 46.6], [9.95, 12.9], [38.05, 12.9], [29, 17.2], [7, 29.2], [31, 41.6]].map(([x, z]) => ({ x, z, d: 1.5 })), ...OFUDA_CELLS.map((_, i) => ({ ...ofudaPose(i), d: 1.6 })), ...DOORS.map(d => ({ ...d, d: 1.75 })), { ...START, d: 5 }, { ...WELL, d: 2.6 }, { x: GATE_X, z: GATE_Z, d: 6 }],
+});
+const SOLID = [...PILLARS, ...HIDES];

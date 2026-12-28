@@ -1,10 +1,11 @@
 // Authoritative rules. The server runs one Sim per room; solo play runs one in the browser.
 import {
   CELL, START, GATE_X, GATE_Z, SEALS_NEEDED, OFUDA_CELLS, ofudaPose, walkCells, centre,
-  tileAt, canStand, resolve, lineOfSight, findPath,
+  tileAt, canStand, resolve, lineOfSight, findPath, HIDES,
 } from './map.js';
 
 import { LINES } from './voice.js';
+import { hiding, freshHide } from './hide.js';
 
 export const RULES = {
   walk: 2.5, sprint: 4.3, radius: 0.32, reach: 1.9,
@@ -53,7 +54,7 @@ export class Sim {
     const x = START.x - 1.8 + slot * 1.2;
     this.players.set(id, {
       id, name, slot, x, z: START.z, yaw: 0, pitch: 0, lantern: true, sprint: false, moving: false, hold: false,
-      dread: 0, state: 'up', bleed: 0, revive: 0, lastIn: this.t, beto: null, betoIn: 50 + this.rand() * 30, stillFor: 0, gaze: 0,
+      dread: 0, state: 'up', bleed: 0, revive: 0, lastIn: this.t, beto: null, betoIn: 50 + this.rand() * 30, stillFor: 0, gaze: 0, ...freshHide(),
     });
   }
   removePlayer(id) {
@@ -67,8 +68,9 @@ export class Sim {
     const p = this.players.get(id);
     if (!p || ![m.x, m.z, m.yaw, m.pitch].every(Number.isFinite)) return;
     p.yaw = wrap(m.yaw); p.pitch = clamp(m.pitch, -1.5, 1.5);
-    p.hold = !!m.hold;
+    p.hold = !!m.hold; p.breath = !!m.breath;
     if (p.state !== 'up') return this.crawl(p, m, this.gateOpen);
+    if (p.hide >= 0) { p.lastIn = this.t; return; }
     if (p.lantern !== !!m.lantern) { p.lantern = !!m.lantern; this.emit('lantern', { id, on: p.lantern, x: p.x, z: p.z }); }
     p.sprint = !!m.sprint && !!m.moving; p.moving = !!m.moving;
     const limit = RULES.sprint * 1.25 * Math.min(1, this.t - p.lastIn) + 0.45;
@@ -84,7 +86,7 @@ export class Sim {
     if (type === 'ping') { if (PINGS.includes(arg) && p.state !== 'taken') this.emit('ping', { id, kind: arg, x: p.x, z: p.z }); return; }
     if (p.state !== 'up') return;
     if (type === 'burn') return this.burn(p);
-    if (type !== 'use') return;
+    if (type !== 'use') return; if (p.hide >= 0) return this.leaveHide(p);
     const i = this.ofuda.findIndex(o => dist(o, p) < RULES.reach);
     if (i >= 0) {
       const o = this.ofuda.splice(i, 1)[0];
@@ -95,7 +97,7 @@ export class Sim {
       this.seals += this.held; this.held = 0;
       this.emit('seal', { id, seals: this.seals });
       if (this.seals >= SEALS_NEEDED) { this.gateOpen = true; this.emit('gate'); this.speak('gate', { wait: 1.2, over: true }); } else this.speak('seal', { wait: 1.5 });
-    } else if (this.held > 0 && this.near(p, RULES.wardRange)) this.burn(p);
+    } else if (this.tryHide(p)) return; else if (this.held > 0 && this.near(p, RULES.wardRange)) this.burn(p);
   }
   near(p, r) { const m = this.ghost.mode; return m !== 'dormant' && m !== 'banished' && dist(this.ghost, p) < r; }
   burn(p) {
@@ -111,7 +113,7 @@ export class Sim {
     g.mode = 'banished'; g.timer = s; g.target = null; g.notice = 0; g.path = [];
   }
   down(p, why) {
-    if (p.state !== 'up') return;
+    if (p.state !== 'up') return; if (p.hide >= 0) this.leaveHide(p, 'fled');
     if (this.solo && this.held > 0) { // alone, a carried ofuda burns itself for you
       this.held--; this.placeOfuda(); p.dread = 45;
       this.emit('selfward', { id: p.id, x: p.x, z: p.z, why }); this.speak('ward', { wait: .5, over: true });
@@ -161,7 +163,7 @@ export class Sim {
     if (p.state === 'taken') return;
     if (p.state === 'down') {
       if (this.inHerHands(p, dt)) return;
-      const helper = this.up().find(q => q.hold && dist(p, q) < RULES.reach);
+      const helper = this.up().find(q => q.hold && q.hide < 0 && dist(p, q) < RULES.reach);
       if (helper) {
         p.revive += dt / RULES.reviveSeconds;
         if (p.revive >= 1) {
@@ -176,6 +178,7 @@ export class Sim {
       }
       return;
     }
+    this.breathe(p, dt); if (p.hide >= 0) return this.tickHidden(p, dt);
     const g = this.ghost, d = dist(p, g), shown = g.mode !== 'dormant' && g.mode !== 'banished';
     const sees = shown && d < 19 && lineOfSight(p.x, p.z, g.x, g.z, this.gateOpen);
     p.gaze = sees ? this.facing(p, g) : 0;
@@ -237,7 +240,8 @@ export class Sim {
   tickGhost(dt) {
     const g = this.ghost, up = this.up();
     if (!up.length) return;
-    const anyone = up[Math.floor(this.rand() * up.length)];
+    const out = up.filter(p => p.hide < 0), some = out.length ? out : up, anyone = some[Math.floor(this.rand() * some.length)];
+    if (g.mode === 'search') return this.tickSearch(dt, 2.4 + .7 * this.anger);
     if (g.mode === 'dormant' || g.mode === 'banished' || g.mode === 'feast') {
       if ((g.timer -= dt) > 0) return;
       const first = g.mode === 'dormant';
@@ -248,7 +252,7 @@ export class Sim {
     }
     // who has caught her attention?
     let best = null, bestN = 0;
-    if (g.mode !== 'hunt') for (const p of up) {
+    if (g.mode !== 'hunt') for (const p of out) {
       const d = dist(p, g), los = lineOfSight(g.x, g.z, p.x, p.z, this.gateOpen);
       const stare = los && p.gaze > .93, range = (p.lantern ? 13 : 5.5) + this.anger * 3;
       let n = 0;
@@ -259,7 +263,7 @@ export class Sim {
     }
     if (g.mode === 'stalk') {
       const w = this.players.get(g.target);
-      if (!w || w.state !== 'up') return this.calmDown();
+      if (!w || w.state !== 'up' || w.hide >= 0) return this.calmDown();
       g.yaw = Math.atan2(w.x - g.x, w.z - g.z);
       if (g.timer < 4 && this.quiet <= 0) this.speak('stalk');
       if (w.gaze > .93) g.notice += dt * .75;
@@ -274,7 +278,7 @@ export class Sim {
       if ((g.mutter = (g.mutter ?? 6) - dt) < 0) { g.mutter = 11 + this.rand() * 11; const ear = up.find(p => dist(p, g) < 17); if (ear) this.speak(ear.lantern || this.rand() < .4 ? 'wander' : 'dark'); }
       if (g.lonely > 20 - 9 * this.anger && !best) { // she stops walking, and simply appears
         g.lonely = 0;
-        if (this.manifest(anyone, 7, 17, true)) {
+        if (out.length && this.manifest(anyone, 7, 17, true)) {
           g.mode = 'stalk'; g.timer = 9; g.target = anyone.id; g.notice = 0;
           this.emit('stalk', { id: anyone.id, x: g.x, z: g.z }); return this.speak('stalk', { wait: 1.1 });
         }
@@ -300,6 +304,11 @@ export class Sim {
     this.stride(dt, hidden ? .85 : 2.85 + .85 * this.anger);
     if (dist(p, g) < .95) this.down(p, 'caught');
   }
+  hideEnv() { return this.gateOpen; }
+  pathEnv() { return { water: true, gateOpen: this.gateOpen }; }
+  startHunt(p) { this.hunt(p); }
+  calmHer() { this.calmDown(); }
+  giveUp(p) { this.emit('lostTrail', { id: p.id, hid: 1 }); this.speak('lost', { wait: .8, over: true }); this.calmDown(); this.ghost.path = this.away(p); }
   away(p) {
     let far = null, fd = 0;
     for (let i = 0; i < 12; i++) { const [cx, cz] = walkCells[Math.floor(this.rand() * walkCells.length)], q = centre(cx, cz), d = dist(q, p); if (d > fd) { fd = d; far = q; } }
@@ -320,11 +329,13 @@ export class Sim {
     return {
       t: r2(this.t), ph: this.phase, held: this.held, seals: this.seals, open: this.gateOpen,
       of: this.ofuda.map(o => o.i),
-      g: hid ? null : { x: r2(g.x), z: r2(g.z), yaw: r2(g.yaw), m: g.mode, tg: g.target },
+      g: hid ? null : { x: r2(g.x), z: r2(g.z), yaw: r2(g.yaw), m: g.mode === 'search' && g.here ? 'listen' : g.mode, tg: g.target },
       p: [...this.players.values()].map(p => ({
         id: p.id, n: p.name, s: p.slot, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pt: r2(p.pitch), l: p.lantern ? 1 : 0,
-        sp: p.sprint ? 1 : 0, mv: p.moving ? 1 : 0, d: Math.round(p.dread), st: p.state, b: Math.ceil(p.bleed), rv: r2(p.revive), k: p.kill > 0 ? 1 : 0,
+        sp: p.sprint ? 1 : 0, mv: p.moving ? 1 : 0, d: Math.round(p.dread), st: p.state, b: Math.ceil(p.bleed), ...this.hideState(p), rv: r2(p.revive), k: p.kill > 0 ? 1 : 0,
       })),
     };
   }
 }
+Sim.prototype.HIDES = HIDES;
+Object.assign(Sim.prototype, hiding);
