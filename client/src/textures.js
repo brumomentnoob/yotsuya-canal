@@ -35,7 +35,7 @@ function canvasTex(n, data, srgb) {
   return t;
 }
 
-function bake(n, strength, recipe) {
+export function bake(n, strength, recipe) {
   const col = new Uint8ClampedArray(n * n * 4), rgh = new Uint8ClampedArray(n * n * 4), nrm = new Uint8ClampedArray(n * n * 4), h = new Float32Array(n * n);
   const o = { r: 0, g: 0, b: 0, a: 1, h: 0, rough: .8, metal: 0 };
   for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i++) {
@@ -53,7 +53,7 @@ function bake(n, strength, recipe) {
 }
 
 /** Distance to the nearest and second-nearest jittered cell centre: masonry, cracks. */
-function voronoi(n, cx, cy, seed) {
+export function voronoi(n, cx, cy, seed) {
   const f1 = new Float32Array(n * n), f2 = new Float32Array(n * n), id = new Float32Array(n * n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const u = x / n * cx, v = y / n * cy, iu = u | 0, iv = v | 0; let a = 9, b = 9, who = 0;

@@ -67,6 +67,7 @@ export class Kill {
   pin(ghost, rim) {
     const { p, cam, t } = this, { R, root } = ghost, s = this.side; cam.getWorldDirection(V); R3.set(1, 0, 0).transformDirection(cam.matrixWorld); U3.set(0, 1, 0).transformDirection(cam.matrixWorld);
     if (p.her && !p.off) { R.head.rotation.z += p.tilt; root.updateMatrixWorld(true); R.head.getWorldPosition(H); root.position.sub(H).add(cam.position).addScaledVector(V, p.d).addScaledVector(U3, p.up + .008); root.updateMatrixWorld(true); }
+    if (R.hair.userData.under) R.hair.userData.under.value = p.drown; // hair goes everywhere, slowly, under water
     if (R.hair.userData.jaw) R.hair.userData.jaw.value = Math.max(0, p.jaw);
     const L = R.light; L.position.copy(cam.position).addScaledVector(R3, .16 * s).addScaledVector(U3, .16).addScaledVector(V, p.off ? .5 : .02); L.intensity = p.cold * (p.off ? 2.2 : .5 + p.d * .9) * (1 + jit(t, 19, 8) * .14); // cold, from beside your own head
     rim.position.copy(cam.position).addScaledVector(V, p.off ? p.off * .8 : p.d * .95).addScaledVector(R3, -.34 * s).addScaledVector(U3, .06); return p.rim; // and one warm edge
