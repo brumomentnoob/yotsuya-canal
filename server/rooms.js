@@ -74,7 +74,7 @@ export function attachRooms(io) {
     on('count', (_, ack) => ack({ ok: true, n: [...rooms.values()].reduce((n, r) => n + r.members.size, 0) }));
     on('start', () => { if (room && room.host === socket.id && room.sim?.phase !== 'play') { begin(room); lobby(room); } });
     on('leave', leave);
-    on('in', m => { if (room?.sim?.phase !== 'play') return; const me = room.members.get(socket.id), k = `${m.x},${m.z},${m.yaw}`; if (me && me.k !== k) { me.k = k; me.seen = performance.now(); } room.sim.input(socket.id, m); });
+    on('in', m => { if (room?.sim?.phase !== 'play') return; const me = room.members.get(socket.id), k = `${m.x},${m.z},${m.yaw},${m.breath}`; if (me && me.k !== k) { me.k = k; me.seen = performance.now(); } room.sim.input(socket.id, m); });
     on('act', m => { if (room?.sim?.phase === 'play') { room.sim.act(socket.id, m.type, m.arg); flush(room); } });
     // WebRTC voice: the server only passes notes between people in the same room
     on('voice', m => { if (room?.open) return; const me = room?.members.get(socket.id); if (me) { me.voice = !!m.on; lobby(room); } });

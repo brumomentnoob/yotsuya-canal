@@ -11,7 +11,7 @@ export class Kill {
   constructor(o) {
     Object.assign(this, o); this.t = 0; this.y0 = o.me.yaw; this.p0 = o.me.pitch; this.fov = o.cam.fov; this.said = false;
     const free = (a, n) => { let d = 0; while (d < n && o.clear(o.me.x - Math.sin(a) * (d + .3), o.me.z - Math.cos(a) * (d + .3))) d += .3; return d; }, toHer = Math.atan2(-(o.ev.gx - o.me.x), -(o.ev.gz - o.me.z)), side = Math.sign(wrap(toHer - this.y0)) || 1;
-    let best = null; const tries = o.kind === 'oiwa' ? [this.shore(), this.y0 + side * 1.9, this.y0 - side * 1.9, this.y0 + side * 2.6, toHer, this.y0] : [toHer, this.y0, ...[1.6, -1.6, 3.1, .8, -.8].map(a => toHer + a)], want = o.kind === 'oiwa' ? 1 : 3;
+    let best = null; const tries = o.kind === 'oiwa' ? [o.from ? toHer : null, this.shore(), this.y0 + side * 1.9, this.y0 - side * 1.9, this.y0 + side * 2.6, toHer, this.y0] : [toHer, this.y0, ...[1.6, -1.6, 3.1, .8, -.8].map(a => toHer + a)], want = o.kind === 'oiwa' ? 1 : 3;
     for (const a of tries) { if (a === null) continue; const f = Math.min(want, free(a, want)); if (!best || f > best.f + .25) best = { a, f }; } this.yaw = best.a; this.room = best.f; this.side = side; this.back = o.kind === 'oiwa' ? Math.min(1.6, free(this.yaw + Math.PI, 1.6)) : 0;
   }
   /** Turn so that the canal is at your back, if there is one within reach. */
@@ -38,7 +38,7 @@ export class Kill {
   }
   /** Camera and her feet. Call before she is animated. */
   stage(R) {
-    const p = this.p = this.pose(), { cam, me, t } = this, a = (this.calm ? .2 : 1) * p.shake; cam.position.set(me.x + Math.sin(p.yaw) * p.back + jit(t, 24, 1) * .022 * a, me.y + p.y + jit(t, 24, 2) * .022 * a, me.z + Math.cos(p.yaw) * p.back + jit(t, 24, 3) * .022 * a);
+    const p = this.p = this.pose(), { cam, me, t } = this, a = (this.calm ? .2 : 1) * p.shake; const f0 = this.from ? k(t, [.02, 1], [.34, 0]) : 0; cam.position.set(me.x + (this.from?.x || 0) * f0 * .5 + Math.sin(p.yaw) * p.back + jit(t, 24, 1) * .022 * a, me.y + p.y + jit(t, 24, 2) * .022 * a, me.z + (this.from?.z || 0) * f0 * .5 + Math.cos(p.yaw) * p.back + jit(t, 24, 3) * .022 * a);
     cam.rotation.set(p.pitch + jit(t, 24, 4) * .035 * a, p.yaw + jit(t, 24, 5) * .035 * a, p.roll + jit(t, 24, 6) * .05 * a); const f = this.calm ? this.fov + (p.fov - this.fov) * .5 : p.fov; if (Math.abs(cam.fov - f) > .02) { cam.fov = f; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(true);
     R.visible = p.her; const d = p.off || p.d + .1; R.position.set(me.x - Math.sin(p.yaw) * d, me.y, me.z - Math.cos(p.yaw) * d); R.rotation.y = p.off && t > 2.0 ? p.yaw + Math.PI : p.yaw;
   }

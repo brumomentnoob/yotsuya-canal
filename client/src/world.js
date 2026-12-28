@@ -1,7 +1,8 @@
 // Sakura-machi, 3-chome, a wet night in 1979. Built block by block from the tile map.
 import * as THREE from 'three';
-import { W, H, CELL, tile, isRoom, isMass, DOORS, POLES, SPOTS, MACHINES, PHONE, centre } from '../../shared/map.js';
+import { W, H, CELL, tile, isRoom, isMass, DOORS, POLES, SPOTS, MACHINES, PHONE, centre, HIDES } from '../../shared/map.js';
 import { Batch } from './batch.js';
+import { buildHides } from './hideaway.js';
 import { U } from './materials.js';
 import { glowTex } from './actors.js';
 import { roadTex } from './textures.js';
@@ -112,7 +113,7 @@ export function buildWorld(scene, M, T) {
   // ---- shoji have given way to frosted glass sliders ----
   for (const d of DOORS) { const g = new THREE.Group(); g.position.set(d.x - d.dx * .1, .1, d.z - d.dz * .1); g.rotation.y = Math.atan2(d.dx, d.dz); const leaf = () => { const b = new Batch(); b.box('glass', 0, 1.15, 0, .94, 1.6, .012); b.box('dry', 0, .2, 0, .98, .36, .03, { grain: 'x', c: .7 }); for (const x of [-.47, .47]) b.box('dry', x, 1.02, 0, .05, 2, .04, { c: .6 }); for (const y of [1.15, 1.98]) b.box('dry', 0, y, 0, .96, .045, .04, { grain: 'x', c: .6 }); const o = new THREE.Group(); b.build(M, o); o.traverse(q => { q.matrixAutoUpdate = true; }); return o; }, a = leaf(), c = leaf(); a.position.x = -.5; c.position.x = .5; c.position.z = -.045; g.add(a, c); scene.add(g); doors.push({ x: d.x, z: d.z, a, b: c, open: 0, want: 0 }); }
 
-  poles(B, scene, lamps); rail(B, scene, M, lamps); const park = playground(B, scene, M); machines(B, scene, M, lamps); phoneBox(B, scene, lamps); crates(B);
+  poles(B, scene, lamps); rail(B, scene, M, lamps); const park = playground(B, scene, M); machines(B, scene, M, lamps); phoneBox(B, scene, lamps); crates(B); buildHides(B, frame, HIDES);
   for (const [cx, cz, nx, nz, c] of [[14, 3, 0, 1, 0]]) { const p = centre(cx, cz), x = p.x + nx * .6, z = p.z + nz * .6; pole(B, 'iron', x, .55, z, .2, 1.1, { tint: RED }); pole(B, 'iron', x, 1.13, z, .235, .07, { tint: RED }); B.geo('iron', BALL.clone().scale(.21, .1, .21), x, 1.17, z, { tint: RED }); B.box('black', x, .95, z - .195, .2, .035, .03); pole(B, 'black', x, .05, z, .22, .1); void c; } // pillar post box
   for (const [x, z, r] of [[6.45, 24.8, 1.45], [44.6, 28.45, .1], [28.6, 34.6, .05], [18.6, 58.4, -.1], [9.5, 45.1, 1.5]]) if (!mass(Math.floor(x / 2), Math.floor(z / 2))) bicycle(B, x, z, r);
   for (const [cx, cz] of [[8, 9], [15, 9], [2, 14], [21, 17], [8, 22], [19, 23], [9, 29]]) { const c = centre(cx, cz), w = DIRS.find(([a, b]) => mass(cx + a, cz + b)); if (!w) continue; const x = c.x + w[0] * .9, z = c.z + w[1] * .9; pole(B, 'iron', x, 1.3, z, .035, 2.6, { tint: [.85, .36, .06] }); const f = Math.atan2(-w[0], -w[1]) + .5; B.geo('iron', new THREE.TorusGeometry(.33, .035, 8, 32), x - w[0] * .12, 2.45, z - w[1] * .12, { ry: f, tint: [.85, .36, .06] }); B.geo('steel', new THREE.SphereGeometry(.7, 24, 10, 0, 6.29, 0, .48).rotateX(Math.PI / 2).translate(0, 0, -.6), x - w[0] * .12, 2.45, z - w[1] * .12, { ry: f }); } // curved mirrors: check the corner first

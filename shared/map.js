@@ -1,6 +1,7 @@
 // The neighbourhood as a tile map. Shared by the server, solo play and the renderer.
 //   #  house lot   .  street   p  park   r  room   d  sliding door
 //   R  railway     =  level crossing     X  road that runs off into the fog
+import { chooseHides } from './spots.js';
 export const CELL = 2;
 export const MAP = [
   '########################',
@@ -86,7 +87,12 @@ for (const min of [3, 2, 1]) for (const [cx, cz] of walkCells) {
 }
 /** Drink machines: [cell x, cell z, wall side]. They hum, and they light the street. */
 export const MACHINES = [[5, 3, 0, 1], [17, 14, 0, -1], [6, 17, 0, 1], [18, 17, 0, 1], [11, 30, 0, 1]].map(([cx, cz, dx, dz]) => ({ x: (cx + .5 + dx * .33) * CELL, z: (cz + .5 + dz * .33) * CELL, dx, dz, r: .46 }));
-const COLLIDERS = [...POLES, ...SPOTS, ...MACHINES, PHONE], CAR = [-1.6, -.5, .6, 1.6].map(d => ({ x: TAXI.x + d, z: TAXI.z, r: .92 }));
+/** Where a person can fold themselves away: wardrobes indoors, steel lockers out in the street. */
+export const HIDES = chooseHides({ cells: walkCells, centre,
+  ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && cz > 3 && cz < 30 && !(pass === 1 && tile(cx, cz) !== '.'), wall: (cx, cz) => tile(cx, cz) === '#', kind: (cx, cz) => tile(cx, cz) === 'r' ? 'closet' : 'locker',
+  gap: 6.5, max: 15, avoid: [...POLES.map(p => ({ ...p, d: 1.3 })), ...SPOTS.map(p => ({ ...p, d: 1.5 })), ...MACHINES.map(p => ({ ...p, d: 1.8 })), ...DOORS.map(d => ({ ...d, d: 1.75 })), ...[[6.45, 24.8], [44.6, 28.45], [28.6, 34.6], [18.6, 58.4], [9.5, 45.1], [29, 7.6]].map(([x, z]) => ({ x, z, d: 1.9 })), ...[[8, 9], [15, 9], [2, 14], [21, 17], [8, 22], [19, 23], [9, 29]].map(([a, b]) => ({ ...centre(a, b), d: 1.5 })), { ...PHONE, d: 4 }, { ...START, d: 5 }],
+});
+const COLLIDERS = [...POLES, ...SPOTS, ...MACHINES, ...HIDES, PHONE], CAR = [-1.6, -.5, .6, 1.6].map(d => ({ x: TAXI.x + d, z: TAXI.z, r: .92 }));
 
 export function floorY(x, z) { const t = tileAt(x, z); return t === 'r' ? .12 : t === '=' ? .06 : 0; }
 

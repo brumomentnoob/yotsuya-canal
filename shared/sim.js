@@ -1,7 +1,8 @@
 // Authoritative rules. The server runs one Sim per room; solo play runs one in the browser.
-import { START, PHONE, TAXI, COINS_NEEDED, SPOTS, POLES, RAIL_Z0, RAIL_Z1, walkCells, centre, tileAt, canStand, resolve, lineOfSight, findPath, trainAt } from './map.js';
+import { START, PHONE, TAXI, COINS_NEEDED, SPOTS, POLES, RAIL_Z0, RAIL_Z1, walkCells, centre, tileAt, canStand, resolve, lineOfSight, findPath, trainAt, HIDES } from './map.js';
 
 import { LINES } from './voice.js';
+import { hiding, freshHide } from './hide.js';
 
 export const RULES = {
   walk: 2.5, sprint: 4.3, radius: .32, reach: 1.75, graceSeconds: 24, reviveSeconds: 3.2, bleedSeconds: 20, killSeconds: 3.3, falls: 1, crawl: .75,
@@ -27,7 +28,7 @@ export class Sim {
   drain() { const e = this.events; this.events = []; return e; }
 
   addPlayer(id, name, slot) {
-    this.players.set(id, { id, name, slot, x: START.x - 1.8 + slot * 1.2, z: START.z, yaw: 0, pitch: 0, light: true, sprint: false, moving: false, hold: false, dread: 0, state: 'up', bleed: 0, revive: 0, lastIn: this.t, candy: 1, pomade: 0, chant: 0, chantT: 0, soso: 0, cool: 0, marked: 0, gaze: 0 });
+    this.players.set(id, { id, name, slot, x: START.x - 1.8 + slot * 1.2, z: START.z, yaw: 0, pitch: 0, light: true, sprint: false, moving: false, hold: false, dread: 0, state: 'up', bleed: 0, revive: 0, lastIn: this.t, candy: 1, pomade: 0, chant: 0, chantT: 0, soso: 0, cool: 0, marked: 0, gaze: 0, ...freshHide() });
   }
   removePlayer(id) { this.players.delete(id); if (this.ghost.target === id) this.wander(); }
   up() { return [...this.players.values()].filter(p => p.state === 'up'); }
@@ -35,7 +36,8 @@ export class Sim {
 
   input(id, m) {
     const p = this.players.get(id); if (!p || ![m.x, m.z, m.yaw, m.pitch].every(Number.isFinite)) return;
-    p.yaw = wrap(m.yaw); p.pitch = clamp(m.pitch, -1.5, 1.5); p.hold = !!m.hold; if (p.state !== 'up') return this.crawl(p, m, this.env);
+    p.yaw = wrap(m.yaw); p.pitch = clamp(m.pitch, -1.5, 1.5); p.hold = !!m.hold; p.breath = !!m.breath; if (p.state !== 'up') return this.crawl(p, m, this.env);
+    if (p.hide >= 0) { p.lastIn = this.t; return; }
     if (p.light !== !!m.light) { p.light = !!m.light; this.emit('light', { id, on: p.light, x: p.x, z: p.z }); }
     p.sprint = !!m.sprint && !!m.moving; p.moving = !!m.moving;
     const limit = (this.asking(p) ? .2 : RULES.sprint * 1.25 * Math.min(1, this.t - p.lastIn)) + .45, [rx, rz] = resolve(m.x, m.z, RULES.radius - .04, this.env);
@@ -51,17 +53,17 @@ export class Sim {
     else if (type === 'candy') this.throwCandy(p); else if (type === 'pomade') this.sayPomade(p); else if (type === 'use') this.use(p);
   }
   use(p) {
-    if (this.asking(p)) return;
+    if (this.asking(p)) return; if (p.hide >= 0) return this.leaveHide(p);
     const i = this.items.findIndex(o => dist(SPOTS[o.i], p) < RULES.reach);
     if (i >= 0) { const o = this.items.splice(i, 1)[0], s = SPOTS[o.i]; if (o.kind === 'coin') this.coins++; else p[o.kind] += o.kind === 'candy' ? 2 : 1; if (this.ghost.mode === 'dormant') this.ghost.timer = Math.min(this.ghost.timer, 7); this.emit('pickup', { id: p.id, kind: o.kind, x: s.x, z: s.z, coins: this.coins }); return; }
     if (dist(PHONE, p) < 2.1 && this.call < 0) {
       if (this.coins < COINS_NEEDED) return this.emit('tell', { id: p.id, msg: `The line is dead without ${COINS_NEEDED - this.coins} more ten-yen coins.` });
       this.call = RULES.taxiSeconds; this.emit('call', { id: p.id });
-    }
+    } else this.tryHide(p);
   }
   ghostNear(p, r) { const m = this.ghost.mode; return m !== 'dormant' && m !== 'banished' && dist(this.ghost, p) < r; }
   throwCandy(p) {
-    const g = this.ghost; if (p.candy < 1) return this.emit('tell', { id: p.id, msg: 'You have no candy left.' });
+    const g = this.ghost; if (p.hide >= 0) return; if (p.candy < 1) return this.emit('tell', { id: p.id, msg: 'You have no candy left.' });
     if (!this.ghostNear(p, RULES.candyRange) || !lineOfSight(p.x, p.z, g.x, g.z, this.env) || g.mode === 'candy') return this.emit('tell', { id: p.id, msg: 'She has to see the candy fall. Keep it.' });
     p.candy--; const d = dist(p, g), k = d > 3 ? .45 : -1.1 / Math.max(d, .4); // it lands short of her, or behind her if she is on top of you
     let q = { x: g.x + (p.x - g.x) * k * .5, z: g.z + (p.z - g.z) * k }; if (!canStand(tileAt(q.x, q.z), this.env)) q = { x: g.x, z: g.z };
@@ -97,7 +99,7 @@ export class Sim {
   release() { this.ghost.ask = null; this.ghost.target = null; }
   banish(s) { const g = this.ghost; this.emit('vanish', { x: g.x, z: g.z }); this.release(); g.mode = 'banished'; g.timer = s; g.path = []; g.bare = false; }
   down(p, why) {
-    if (p.state !== 'up') return; const g = this.ghost;
+    if (p.state !== 'up') return; const g = this.ghost; if (p.hide >= 0) this.leaveHide(p, 'fled');
     if (this.solo && (p.pomade > 0 || p.candy > 0)) { // alone, whatever is in your pocket buys one more breath
       const k = p.pomade > 0 ? 'pomade' : 'candy'; p[k]--; p.dread = 50; p.cool = 12; this.emit('selfward', { id: p.id, k, x: p.x, z: p.z }); this.speak(k === 'candy' ? 'candy' : 'pomade', { wait: .5, over: true }); return this.banish(12);
     }
@@ -144,11 +146,12 @@ export class Sim {
     if (p.state === 'taken') return;
     if (p.state === 'down') {
       if (this.inHerHands(p, dt)) return;
-      const h = this.up().find(q => q.hold && dist(p, q) < RULES.reach + .2 && !this.asking(q));
+      const h = this.up().find(q => q.hold && q.hide < 0 && dist(p, q) < RULES.reach + .2 && !this.asking(q));
       if (h) { p.revive += dt / RULES.reviveSeconds; if (p.revive >= 1) { p.state = 'up'; p.dread = 45; p.cool = 10; p.revive = 0; this.emit('revive', { id: p.id, by: h.id, x: p.x, z: p.z }); } }
       else { p.revive = Math.max(0, p.revive - dt * .5); if ((p.bleed -= dt) <= 0) { p.state = 'taken'; this.emit('taken', { id: p.id, why: 'bled' }); } }
       return;
     }
+    this.breathe(p, dt); if (p.hide >= 0) return this.tickHidden(p, dt);
     const g = this.ghost, d = dist(p, g), sees = this.ghostNear(p, 18) && lineOfSight(p.x, p.z, g.x, g.z, this.env); p.gaze = sees ? this.facing(p, g) : 0;
     let rate = p.light ? -3 : .6; if (this.up().some(q => q !== p && dist(p, q) < 5)) rate -= 1.4; if (sees && d < 8) rate = Math.max(rate, 0) + 2.2; if (sees && g.bare && p.gaze > .9) rate = 8 + 9 * (1 - d / 18); if (this.asking(p)) rate = g.bare ? 5 : 2.5;
     p.dread = clamp(p.dread + rate * dt, 0, 100); if (p.dread >= 100) this.down(p, 'dread');
@@ -161,9 +164,10 @@ export class Sim {
   hunt(p) { const g = this.ghost; g.mode = 'hunt'; g.ask = null; g.target = p.id; g.lost = g.repath = 0; g.bare = true; this.emit('hunt', { id: p.id, x: g.x, z: g.z }); }
   place(list, p, a, b, seen) { const c = list.filter(q => { const d = dist(q, p); return d > a && d < b && !this.up().some(o => dist(o, q) < a) && (seen === undefined || lineOfSight(p.x, p.z, q.x, q.z, this.env) === seen); }); if (!c.length) return false; const q = c[Math.floor(this.rand() * c.length)]; this.ghost.x = q.x; this.ghost.z = q.z; this.ghost.path = []; return true; }
   tickGhost(dt) {
-    const g = this.ghost, up = this.up(); if (!up.length) return; if ((g.mutter = (g.mutter ?? 8) - dt) < 0) { g.mutter = 13 + this.rand() * 12; if (g.mode === 'wander' && up.some(p => dist(p, g) < 18)) this.speak('wander'); } const any = up.find(p => p.marked && p.cool <= 0) || up[Math.floor(this.rand() * up.length)], t = this.players.get(g.target);
+    const g = this.ghost, up = this.up(), out = up.filter(p => p.hide < 0), some = out.length ? out : up; if (!up.length) return; if ((g.mutter = (g.mutter ?? 8) - dt) < 0) { g.mutter = 13 + this.rand() * 12; if (g.mode === 'wander' && up.some(p => dist(p, g) < 18)) this.speak('wander'); } const any = out.find(p => p.marked && p.cool <= 0) || some[Math.floor(this.rand() * some.length)], t = this.players.get(g.target);
     const cells = () => walkCells.map(([a, b]) => centre(a, b));
     switch (g.mode) {
+      case 'search': return this.tickSearch(dt, 2.5 + .6 * this.anger);
       case 'dormant': case 'banished': case 'feast': if ((g.timer -= dt) > 0) return; { const first = g.mode === 'dormant'; this.place(cells(), any, 13, 30, false); this.wander(); g.lonely = first ? 14 : 6; if (first) { this.emit('first'); this.speak('first', { wait: 2 }); } else if (any.marked > 0) this.speak('marked', { wait: 1 }); } return;
       case 'confused': if ((g.timer -= dt) < 0) this.wander(); return;
       case 'candy': this.stride(dt, 3); if ((g.timer -= dt) < 0) { this.emit('ate', { x: g.x, z: g.z }); this.wander(); } return;
@@ -191,7 +195,12 @@ export class Sim {
       }
     }
   }
-  notice(up, range) { let best = null, bd = 99; for (const p of up) { const d = dist(p, this.ghost), r = p.light ? range : range * .55; if (p.cool <= 0 && d < r && d < bd && lineOfSight(this.ghost.x, this.ghost.z, p.x, p.z, this.env)) { best = p; bd = d; } } return best; }
+  hideEnv() { return this.env; }
+  pathEnv() { return this.env; }
+  startHunt(p) { this.hunt(p); }
+  calmHer() { this.wander(); }
+  giveUp(p) { this.emit('lostTrail', { id: p.id, hid: 1 }); this.speak('lost', { wait: .5 }); p.cool = Math.max(p.cool, 8); this.wander(); }
+  notice(up, range) { let best = null, bd = 99; for (const p of up) { if (p.hide >= 0) continue; const d = dist(p, this.ghost), r = p.light ? range : range * .55; if (p.cool <= 0 && d < r && d < bd && lineOfSight(this.ghost.x, this.ghost.z, p.x, p.z, this.env)) { best = p; bd = d; } } return best; }
   approach(p) { const g = this.ghost; g.mode = 'approach'; g.target = p.id; g.lost = g.ran = g.repath = 0; this.emit('approach', { id: p.id, x: g.x, z: g.z }); this.speak('approach', { wait: .4 }); }
   chase(t, los, dt) { const g = this.ghost; if ((g.repath -= dt) < 0) { g.repath = .35; g.path = findPath(g.x, g.z, t.x, t.z, this.env) || []; } if (los && dist(t, g) < 2.8) g.path = [{ x: t.x, z: t.z }]; }
   stride(dt, speed) { const g = this.ghost; let left = speed * dt; while (left > 0 && g.path.length) { const n = g.path[0]; if (this.env.train && tileAt(n.x, n.z) === '=') return; const dx = n.x - g.x, dz = n.z - g.z, d = Math.hypot(dx, dz); if (d > .01) g.yaw = Math.atan2(dx, dz); if (d <= left) { g.x = n.x; g.z = n.z; g.path.shift(); left -= d; } else { g.x += dx / d * left; g.z += dz / d * left; left = 0; } } }
@@ -200,8 +209,10 @@ export class Sim {
     const g = this.ghost, hid = g.mode === 'dormant' || g.mode === 'banished';
     return {
       t: r2(this.t), ph: this.phase, coins: this.coins, call: Math.ceil(this.call), taxi: this.taxi, it: this.items.map(o => [o.i, { coin: 'c', candy: 'a', pomade: 'p' }[o.kind]]),
-      g: hid ? null : { x: r2(g.x), z: r2(g.z), yaw: r2(g.yaw), m: g.mode, tg: g.target, bare: g.bare ? 1 : 0 }, q: g.ask && { id: g.ask.id, st: g.ask.stage, l: r2(g.ask.left), of: r2(g.ask.of) },
-      p: [...this.players.values()].map(p => ({ id: p.id, n: p.name, s: p.slot, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pt: r2(p.pitch), l: p.light ? 1 : 0, sp: p.sprint ? 1 : 0, mv: p.moving ? 1 : 0, d: Math.round(p.dread), st: p.state, b: Math.ceil(p.bleed), rv: r2(p.revive), k: p.kill > 0 ? 1 : 0, c: p.candy, pm: p.pomade, mk: p.marked > 0 ? 1 : 0 })),
+      g: hid ? null : { x: r2(g.x), z: r2(g.z), yaw: r2(g.yaw), m: g.mode === 'search' && g.here ? 'listen' : g.mode, tg: g.target, bare: g.bare ? 1 : 0 }, q: g.ask && { id: g.ask.id, st: g.ask.stage, l: r2(g.ask.left), of: r2(g.ask.of) },
+      p: [...this.players.values()].map(p => ({ id: p.id, n: p.name, s: p.slot, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pt: r2(p.pitch), l: p.light ? 1 : 0, sp: p.sprint ? 1 : 0, mv: p.moving ? 1 : 0, d: Math.round(p.dread), st: p.state, b: Math.ceil(p.bleed), ...this.hideState(p), rv: r2(p.revive), k: p.kill > 0 ? 1 : 0, c: p.candy, pm: p.pomade, mk: p.marked > 0 ? 1 : 0 })),
     };
   }
 }
+Sim.prototype.HIDES = HIDES;
+Object.assign(Sim.prototype, hiding);

@@ -1,6 +1,7 @@
+import { before } from '../shared/hide.js';
 import assert from 'node:assert/strict';
 import * as M from '../shared/map.js';
-import { Sim } from '../shared/sim.js';
+import { Sim, RULES } from '../shared/sim.js';
 M.MAP.forEach((r, i) => assert.equal(r.length, M.W, `row ${i} is ${r.length}`));
 for (const [x, z] of M.walkCells) { const c = M.centre(x, z); assert(M.findPath(M.START.x, M.START.z, c.x, c.z), `unreachable ${x},${z}`); }
 assert(M.SPOTS.length >= 14); assert(M.findPath(M.START.x, M.START.z, 24, 6, { train: true }) === null); console.log('spots', M.SPOTS.length, 'poles', M.POLES.length, 'doors', M.DOORS.length);
@@ -26,5 +27,16 @@ const toAsk = s => { near(s); for (let i = 0; i < 200 && s.ghost.mode !== 'ask';
   b.x = a.x; b.z = a.z; b.hold = true; assert.deepEqual(names(run(s, 4)), ['revive']); b.hold = false; s.down(a, 'dread'); assert.deepEqual(names(run(s, 4)), ['player_killed', 'taken']); assert.equal(s.phase, 'play');
   s.down(b, 'caught'); assert.deepEqual(names(run(s, 25)), ['player_downed', 'taken']); s.down(s.players.get('p2'), 'caught'); assert.deepEqual(names(run(s, 4)), ['player_killed', 'taken', 'lost']);
   const q = mk(true, 1), p = q.players.get('p0'); q.down(p, 'caught'); assert.deepEqual(names(run(q, 3)), ['player_killed']); assert.equal(q.phase, 'play', 'the scene plays out first'); assert.deepEqual(names(run(q, 1)), ['taken', 'lost']); console.log('being taken: ok');
+}
+{ // hiding: unseen is safe, seen means breath, and breath is not always enough
+  const mk = (seed, solo = true) => { const s = new Sim({ solo, seed }); s.addPlayer('a', 'A', 0); const p = s.players.get('a'); p.candy = p.pomade = 0; const h = s.HIDES[2], f = before(h); p.x = f.x; p.z = f.z; p.light = false; return [s, p, h, f]; }, go = (s, t, breath, until) => { const ev = []; for (let i = 0; i < t * 20; i++) { const p = s.players.get('a'); s.input('a', { x: p.x, z: p.z, yaw: 0, pitch: 0, breath: typeof breath === 'function' ? breath(s) : breath }); s.tick(.05); ev.push(...s.drain().map(e => e.type)); if (until && ev.includes(until)) break; } return ev; };
+  const chase = (s, h) => { const f = before(h, 1.3); Object.assign(s.ghost, { mode: 'hunt', target: 'a', x: f.x, z: f.z, lost: 0, path: [], ask: null }); };
+  for (const h of M.HIDES) { const f = before(h); assert(M.canStand(M.tileAt(f.x, f.z), {})); const [x, z] = M.resolve(f.x, f.z, RULES.radius, {}); assert(Math.hypot(x - f.x, z - f.z) < .02, 'room to step out'); const c = M.centre(Math.floor(h.x / 2), Math.floor(h.z / 2)); assert(M.findPath(M.START.x, M.START.z, c.x, c.z, undefined), 'reachable'); }
+  { const [s, p, h, f] = mk(1); s.ghost.timer = 1e9; s.act('a', 'use'); assert.equal(p.hide, 2); assert.equal(s.drain().find(e => e.type === 'hide').seen, false); const ev = go(s, 20, false); assert(!ev.some(t => /search|pulled|player_/.test(t))); s.input('a', { x: 1, z: 1, yaw: 0, pitch: 0 }); assert.equal(p.x, h.x); s.act('a', 'use'); assert.equal(p.hide, -1); assert(Math.hypot(p.x - f.x, p.z - f.z) < .01); }
+  { const [s, p] = mk(2); s.ghost.timer = 1e9; s.act('a', 'use'); const ev = go(s, 9, true); assert.equal(ev.filter(t => t === 'gasp').length, 1, 'lungs run out'); }
+  let breathed = 0, held = 0; const N = 300; for (let i = 0; i < N; i++) for (const hold of [0, 1]) { const [s, p, h] = mk(100 + i); chase(s, h); s.act('a', 'use'); assert.equal(s.ghost.mode, 'search'); const ev = go(s, 14, hold ? q => q.ghost.here : false, 'lostTrail'); const got = ev.some(t => /^player_/.test(t)); hold ? held += got : breathed += got; assert(got || ev.includes('lostTrail')); if (got) assert(ev.includes('listen') && ev.includes('unhide')); }
+  assert.equal(breathed, N, 'breathing always gives you away'); assert(held / N > .2 && held / N < .45, 'holding it usually, not always, saves you: ' + held / N);
+  { const s = new Sim({ seed: 4 }); s.ghost.timer = 1e9; s.addPlayer('a', 'A', 0); s.addPlayer('b', 'B', 1); const f = before(s.HIDES[1]); for (const p of s.players.values()) { p.x = f.x; p.z = f.z; } s.act('a', 'use'); s.act('b', 'use'); assert.equal(s.players.get('b').hide, -1); assert(s.drain().some(e => e.type === 'tell')); }
+  console.log('hiding: ok, she still finds', Math.round(held / N * 100) + '% of those who hold their breath');
 }
 console.log('all sim tests passed');
