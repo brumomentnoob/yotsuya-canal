@@ -1,0 +1,28 @@
+// A bot walks the flooded manor from start to finish, alone and with a friend.
+import assert from 'node:assert';
+import { Sim, RULES } from '../shared/sim.js';
+import * as M from '../shared/map.js';
+import { wade } from '../shared/flood.js';
+const step = (s, id, goal, dt, run) => {
+  const p = s.players.get(id); if (p.state !== 'up' || p.hide >= 0) return false; const way = M.findPath(p.x, p.z, goal.x, goal.z, { gateOpen: s.gateOpen }); if (!way) throw new Error('no way to ' + JSON.stringify(goal));
+  const n = way.length > 1 ? way[0] : goal, d = Math.hypot(n.x - p.x, n.z - p.z), v = (run ? RULES.sprint : RULES.walk) * wade(p.x, p.z, s.flood.k) * dt, k = Math.min(1, v / (d || 1)), [x, z] = M.resolve(p.x + (n.x - p.x) * k, p.z + (n.z - p.z) * k, RULES.radius, s.gateOpen);
+  s.input(id, { x, z, yaw: Math.atan2(-(n.x - p.x), -(n.z - p.z)), pitch: 0, lantern: true, moving: true, sprint: run, hold: false }); return Math.hypot(goal.x - x, goal.z - z) < 1.3;
+};
+let wins = 0, times = []; const N = 40;
+for (let r = 0; r < N; r++) {
+  const s = new Sim({ solo: true, seed: 100 + r, chapter: 2 }); s.addPlayer('a', 'A', 0); const p = s.players.get('a'); let plan = 'fire', b = 0, toll = false;
+  for (let t = 0; t < 1500 && s.phase === 'play'; t += .05) {
+    const g = s.ghost, hot = g.mode === 'hunt'; let goal;
+    if (r % 2 && !s.flood.sealed && b < 4) goal = M.BRAZIERS[b]; else if (r % 2 && !s.flood.sealed && !toll) goal = M.BELL;
+    else if (s.gateOpen) goal = { x: 24, z: 3 }; else if (s.ofuda.length && s.held + s.seals < 4) goal = s.ofuda.reduce((a, o) => Math.hypot(o.x - p.x, o.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? o : a); else goal = M.ALTAR;
+    if (step(s, 'a', goal, .05, hot && t % 9 < 5)) { s.act('a', 'use'); if (goal === M.BELL) toll = true; else if (goal === M.BRAZIERS[b]) b++; } s.tick(.05); s.drain(); s.snapshot();
+  }
+  if (r % 2 && b === 4) assert(s.flood.sealed, 'four fires and the bell seal the well'); if (s.phase === 'won') { wins++; times.push(Math.round(s.t)); }
+}
+console.log(`flooded manor: bot escapes ${wins}/${N}, in ${Math.min(...times)}-${Math.max(...times)} s`); assert(wins > 4);
+{ // dark, still and silent: she passes
+  let caught = 0; for (let r = 0; r < 30; r++) { const s = new Sim({ seed: r, chapter: 2 }); s.addPlayer('a', 'A', 0); s.addPlayer('b', 'B', 1); const p = s.players.get('a'); p.x = 21; p.z = 39; s.players.get('b').x = 2.6; Object.assign(s.ghost, { mode: 'roam', x: 40, z: 39, timer: 0 }); s.ghost.path = M.findPath(40, 39, 7, 39, { water: true });
+    for (let t = 0; t < 26; t += .05) { s.input('a', { x: 21, z: 38.2, yaw: Math.PI, pitch: 0, lantern: r < 15, moving: false }); s.tick(.05); if (s.ghost.mode === 'hunt' && s.ghost.target === 'a') { caught++; if (r >= 15) assert.fail('heard someone who was silent in the dark'); break; } } } assert(caught > 8, 'a lit lantern should give you away: ' + caught); }
+{ // two rooms, two chapters, one server
+  const a = new Sim({ seed: 1, chapter: 1 }), b = new Sim({ seed: 1, chapter: 2 }), c = new Sim({ seed: 1, chapter: 1 }); a.addPlayer('x', 'X', 0); b.addPlayer('x', 'X', 0); c.addPlayer('x', 'X', 0); for (let i = 0; i < 4000; i++) { a.tick(.05); b.tick(.05); } for (let i = 0; i < 4000; i++) c.tick(.05); assert.deepEqual(a.snapshot(), c.snapshot()); assert.equal(b.snapshot().ch, 2); }
+console.log('chapter two: ok');

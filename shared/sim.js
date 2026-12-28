@@ -1,11 +1,12 @@
 // Authoritative rules. The server runs one Sim per room; solo play runs one in the browser.
 import {
   CELL, START, GATE_X, GATE_Z, SEALS_NEEDED, OFUDA_CELLS, ofudaPose, walkCells, centre,
-  tileAt, canStand, resolve, lineOfSight, findPath, HIDES,
+  tileAt, canStand, resolve, lineOfSight, findPath, HIDES, useChapter,
 } from './map.js';
 
 import { LINES } from './voice.js';
 import { hiding, freshHide } from './hide.js';
+import { flood } from './flood.js';
 
 export const RULES = {
   walk: 2.5, sprint: 4.3, radius: 0.32, reach: 1.9,
@@ -19,12 +20,13 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const r2 = v => Math.round(v * 100) / 100;
 
 export class Sim {
-  constructor({ solo = false, seed = (Math.random() * 2 ** 32) >>> 0 } = {}) {
+  constructor({ solo = false, seed = (Math.random() * 2 ** 32) >>> 0, chapter = 1 } = {}) {
+    this.ch = chapter; useChapter(chapter);
     this.solo = solo; this.rng = seed; this.t = 0; this.phase = 'play';
     this.players = new Map(); this.events = [];
     this.quiet = 0; this.last = {}; // seconds until she may speak again, and what she said last
     this.held = 0; this.seals = 0; this.gateOpen = false;
-    this.ofuda = [];
+    this.ofuda = []; if (chapter === 2) this.flood = this.freshFlood();
     for (let i = 0; i < SEALS_NEEDED; i++) this.placeOfuda();
     this.ghost = { x: 24, z: 28, yaw: 0, mode: 'dormant', timer: RULES.graceSeconds, target: null, path: [], repath: 0, notice: 0, calm: 0, lost: 0, lonely: 0 };
   }
@@ -51,6 +53,7 @@ export class Sim {
 
   // ---- players ----
   addPlayer(id, name, slot) {
+    useChapter(this.ch);
     const x = START.x - 1.8 + slot * 1.2;
     this.players.set(id, {
       id, name, slot, x, z: START.z, yaw: 0, pitch: 0, lantern: true, sprint: false, moving: false, hold: false,
@@ -58,6 +61,7 @@ export class Sim {
     });
   }
   removePlayer(id) {
+    useChapter(this.ch);
     this.players.delete(id);
     if (this.ghost.target === id) this.calmDown();
   }
@@ -65,6 +69,7 @@ export class Sim {
 
   /** Clients predict their own movement; the sim only accepts steps a body could have made. */
   input(id, m) {
+    useChapter(this.ch);
     const p = this.players.get(id);
     if (!p || ![m.x, m.z, m.yaw, m.pitch].every(Number.isFinite)) return;
     p.yaw = wrap(m.yaw); p.pitch = clamp(m.pitch, -1.5, 1.5);
@@ -81,26 +86,30 @@ export class Sim {
   }
 
   act(id, type, arg) {
+    useChapter(this.ch);
     const p = this.players.get(id);
     if (!p || this.phase !== 'play') return;
     if (type === 'ping') { if (PINGS.includes(arg) && p.state !== 'taken') this.emit('ping', { id, kind: arg, x: p.x, z: p.z }); return; }
     if (p.state !== 'up') return;
     if (type === 'burn') return this.burn(p);
-    if (type !== 'use') return; if (p.hide >= 0) return this.leaveHide(p);
+    if (type !== 'use') return; if (p.hide >= 0) return this.leaveHide(p); this.use(p);
+  }
+  use(p) {
     const i = this.ofuda.findIndex(o => dist(o, p) < RULES.reach);
     if (i >= 0) {
       const o = this.ofuda.splice(i, 1)[0];
       this.held++; p.dread = Math.max(0, p.dread - 12);
-      this.emit('pickup', { id, x: o.x, z: o.z, held: this.held }); if (this.ghost.mode !== 'hunt') this.speak('mind', { id, wait: 1.4 });
+      this.emit('pickup', { id: p.id, i: o.i, x: o.x, z: o.z, held: this.held }); if (this.ghost.mode !== 'hunt') this.speak('mind', { id: p.id, wait: 1.4 });
       if (this.ghost.mode === 'dormant') this.ghost.timer = Math.min(this.ghost.timer, 6);
-    } else if (Math.abs(p.x - GATE_X) < 4 && p.z < GATE_Z + 3 && this.held > 0 && !this.gateOpen) {
+    } else if ((this.ch === 2 ? this.atAltar(p) : Math.abs(p.x - GATE_X) < 4 && p.z < GATE_Z + 3) && this.held > 0 && !this.gateOpen) {
       this.seals += this.held; this.held = 0;
-      this.emit('seal', { id, seals: this.seals });
+      this.emit('seal', { id: p.id, seals: this.seals });
       if (this.seals >= SEALS_NEEDED) { this.gateOpen = true; this.emit('gate'); this.speak('gate', { wait: 1.2, over: true }); } else this.speak('seal', { wait: 1.5 });
-    } else if (this.tryHide(p)) return; else if (this.held > 0 && this.near(p, RULES.wardRange)) this.burn(p);
+    } else if (this.ch === 2) { this.useFlood(p) || this.tryHide(p); } else if (this.tryHide(p)) return; else if (this.held > 0 && this.near(p, RULES.wardRange)) this.burn(p);
   }
   near(p, r) { const m = this.ghost.mode; return m !== 'dormant' && m !== 'banished' && dist(this.ghost, p) < r; }
   burn(p) {
+    if (this.ch === 2) return this.emit('tell', { id: p.id, msg: 'These will not burn by your hand. Only the shrine fire can take them.' });
     if (this.held < 1) return this.emit('tell', { id: p.id, msg: 'You carry no ofuda to burn.' });
     if (!this.near(p, RULES.wardRange)) return this.emit('tell', { id: p.id, msg: 'She is not close enough. Do not waste it.' });
     this.held--; this.placeOfuda();
@@ -142,14 +151,14 @@ export class Sim {
 
   /** She says something fitting. Everyone hears the same words, from where she stands. */
   speak(kind, { id = null, wait = 0, over = false } = {}) {
-    if (this.quiet > 0 && !over) return; const all = LINES.map((l, i) => i).filter(i => LINES[i][0] === kind), pick = all.length > 1 ? all.filter(i => i !== this.last[kind]) : all, i = pick[Math.floor(this.rand() * pick.length)];
+    if (this.quiet > 0 && !over) return; let only = -1; if (kind === 'ward0') { kind = 'ward'; only = LINES.findIndex(l => l[0] === 'ward'); } if (this.ch === 2 && kind === 'ward') only = LINES.findIndex(l => l[0] === 'ward'); /* the other one is about paper */ const all = LINES.map((l, i) => i).filter(i => LINES[i][0] === kind), pick = all.length > 1 ? all.filter(i => i !== this.last[kind]) : all, i = only >= 0 ? only : pick[Math.floor(this.rand() * pick.length)];
     this.last[kind] = i; this.quiet = LINES[i][3] + wait + 3.5; this.emit('voice', { i, kind, id, wait, x: this.ghost.x, z: this.ghost.z });
   }
 
   // ---- step ----
   tick(dt) {
-    if (this.phase !== 'play') return;
-    this.t += dt; this.quiet = Math.max(0, this.quiet - dt);
+    if (this.phase !== 'play') return; useChapter(this.ch);
+    this.t += dt; this.quiet = Math.max(0, this.quiet - dt); if (this.ch === 2) this.tickFlood(dt);
     for (const p of this.players.values()) this.tickPlayer(p, dt);
     this.tickGhost(dt);
     const alive = [...this.players.values()].filter(p => p.state !== 'taken'), up = alive.filter(p => p.state === 'up');
@@ -187,6 +196,7 @@ export class Sim {
     if (this.up().some(q => q !== p && dist(p, q) < 5)) rate -= 1.4;
     if (sees && d < 7) rate = Math.max(rate, 0) + 3.5;
     if (looking) rate = 9 + 17 * (1 - d / 19);
+    if (this.ch === 2 && this.flood.full && this.pace(p) < .7) rate = Math.max(rate, 0) + 2.6; // nothing left but black water
     p.dread = clamp(p.dread + rate * dt, 0, 100);
     p.stillFor = p.moving ? 0 : p.stillFor + dt;
     this.tickBeto(p, dt, shown && d < 14);
@@ -217,7 +227,7 @@ export class Sim {
   }
 
   // ---- the onryo ----
-  get anger() { return Math.min(1, (this.seals + this.held) / SEALS_NEEDED); }
+  get anger() { return Math.min(1, (this.seals + this.held) / SEALS_NEEDED) * (this.flood?.sealed ? .4 : 1); }
   calmDown() { const g = this.ghost; g.mode = 'roam'; g.target = null; g.notice = 0; g.calm = 0; g.path = []; g.lonely = 0; }
   hunt(p) {
     const g = this.ghost; g.mode = 'hunt'; g.target = p.id; g.calm = g.lost = g.repath = 0;
@@ -227,21 +237,22 @@ export class Sim {
   manifest(p, a, b, seen) {
     const c = [];
     for (const [cx, cz] of walkCells) {
-      const q = centre(cx, cz), d = dist(q, p);
+      const how = this.ch === 2 ? this.comesFrom(cx, cz) : null; if (this.ch === 2 && !how) continue;
+      const q = centre(cx, cz), d = dist(q, p); q.how = how;
       if (d < a || d > b || this.up().some(o => dist(o, q) < a)) continue;
       if (seen && (!lineOfSight(p.x, p.z, q.x, q.z) || this.facing(p, q) > .6)) continue;
       c.push(q);
     }
     if (!c.length) return false;
     const q = c[Math.floor(this.rand() * c.length)];
-    Object.assign(this.ghost, { x: q.x, z: q.z, path: [] });
+    Object.assign(this.ghost, { x: q.x, z: q.z, path: [] }); if (q.how) this.emit('emerge', { x: q.x, z: q.z, how: q.how });
     return true;
   }
   tickGhost(dt) {
     const g = this.ghost, up = this.up();
     if (!up.length) return;
     const out = up.filter(p => p.hide < 0), some = out.length ? out : up, anyone = some[Math.floor(this.rand() * some.length)];
-    if (g.mode === 'search') return this.tickSearch(dt, 2.4 + .7 * this.anger);
+    if (g.mode === 'bell') return this.tickBell(dt); if (g.mode === 'search') return this.tickSearch(dt, 2.4 + .7 * this.anger);
     if (g.mode === 'dormant' || g.mode === 'banished' || g.mode === 'feast') {
       if ((g.timer -= dt) > 0) return;
       const first = g.mode === 'dormant';
@@ -259,6 +270,7 @@ export class Sim {
       if (los && d < range) n = (p.lantern ? .42 : .16) * (1 + this.anger) * (p.moving ? 1.2 : .7);
       if (stare) n += .8;
       if (p.sprint && d < 10) n += .35;
+      if (this.ch === 2 && !p.lantern && !p.moving && !stare) n = d < 1.7 ? n : 0; // dark, still and silent: she passes by
       if (n > bestN) { bestN = n; best = p; }
     }
     if (g.mode === 'stalk') {
@@ -276,7 +288,7 @@ export class Sim {
       if (g.notice >= 1) return this.hunt(best);
       g.lonely += dt;
       if ((g.mutter = (g.mutter ?? 6) - dt) < 0) { g.mutter = 11 + this.rand() * 11; const ear = up.find(p => dist(p, g) < 17); if (ear) this.speak(ear.lantern || this.rand() < .4 ? 'wander' : 'dark'); }
-      if (g.lonely > 20 - 9 * this.anger && !best) { // she stops walking, and simply appears
+      if (g.lonely > (this.flood?.sealed ? 40 : 20) - 9 * this.anger && !best) { // she stops walking, and simply appears
         g.lonely = 0;
         if (out.length && this.manifest(anyone, 7, 17, true)) {
           g.mode = 'stalk'; g.timer = 9; g.target = anyone.id; g.notice = 0;
@@ -327,7 +339,7 @@ export class Sim {
   snapshot() {
     const g = this.ghost, hid = g.mode === 'dormant' || g.mode === 'banished';
     return {
-      t: r2(this.t), ph: this.phase, held: this.held, seals: this.seals, open: this.gateOpen,
+      ch: this.ch, ...(this.ch === 2 ? this.floodState() : null), t: r2(this.t), ph: this.phase, held: this.held, seals: this.seals, open: this.gateOpen,
       of: this.ofuda.map(o => o.i),
       g: hid ? null : { x: r2(g.x), z: r2(g.z), yaw: r2(g.yaw), m: g.mode === 'search' && g.here ? 'listen' : g.mode, tg: g.target },
       p: [...this.players.values()].map(p => ({
@@ -337,5 +349,4 @@ export class Sim {
     };
   }
 }
-Sim.prototype.HIDES = HIDES;
-Object.assign(Sim.prototype, hiding);
+Object.assign(Sim.prototype, hiding, flood); Object.defineProperty(Sim.prototype, 'HIDES', { get: () => HIDES });

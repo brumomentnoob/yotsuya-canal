@@ -178,7 +178,7 @@ export async function makeTextures(n, step) {
 }
 
 const JP = '"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif';
-function draw(w, h, fn, srgb = true) {
+export function draw(w, h, fn, srgb = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
@@ -201,3 +201,19 @@ export const chochinTex = (label, red = false) => draw(512, 256, (g, w, h) => {
   for (const x of [w * .25, w * .75]) [...label].forEach((c, i) => g.fillText(c, x, h / 2 + 26 + (i - (label.length - 1) / 2) * 82));
 });
 export const blobTex = () => draw(64, 64, (g, w) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.35, 'rgba(255,255,255,.42)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); }, false);
+
+/** Chapter two: a six-panel screen in gold leaf, ink pine and moon, ruined by water. */
+export const byobuTex = () => draw(1024, 512, (g, w, h) => {
+  let r = 11; const R = () => (r = (r * 16807) % 2147483647) / 2147483647; g.fillStyle = '#6d5424'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) { const k = .8 + R() * .5; g.fillStyle = `rgb(${128 * k | 0},${98 * k | 0},${42 * k | 0})`; g.fillRect(x * 64 + 1, y * 64 + 1, 63, 63); }
+  g.fillStyle = 'rgba(214,206,178,.8)'; g.beginPath(); g.arc(770, 120, 58, 0, 7); g.fill();
+  g.strokeStyle = '#150e08'; g.lineCap = 'round'; const limb = (x, y, a, l, t) => { if (t < 2.5) { for (let i = 0; i < 16; i++) { const b = -Math.PI * (i / 15); g.lineWidth = 1.5; g.strokeStyle = 'rgba(16,26,14,.8)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(b) * 34, y + Math.sin(b) * 15); g.stroke(); } g.strokeStyle = '#150e08'; return; } const x2 = x + Math.cos(a) * l, y2 = y + Math.sin(a) * l; g.lineWidth = t; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a + .4) * l * .5, y + Math.sin(a + .4) * l * .5, x2, y2); g.stroke(); limb(x2, y2, a - .35 - R() * .5, l * .8, t * .66); limb(x2, y2, a + .3 + R() * .6, l * .74, t * .58); };
+  limb(120, 520, -1.0, 150, 30); limb(430, 540, -1.9, 110, 18);
+  for (let i = 0; i < 90; i++) { const x = R() * w, l = 40 + R() * 260; const q = g.createLinearGradient(0, h - l, 0, h); q.addColorStop(0, 'rgba(18,14,8,0)'); q.addColorStop(1, `rgba(18,14,8,${.2 + R() * .4})`); g.fillStyle = q; g.fillRect(x, h - l, 6 + R() * 40, l); }
+  for (let i = 0; i < 24; i++) { g.fillStyle = '#241a0f'; g.beginPath(); const x = R() * w, y = R() * h; for (let k = 0; k < 7; k++) g.lineTo(x + Math.cos(k) * (8 + R() * 26), y + Math.sin(k) * (5 + R() * 18)); g.fill(); }
+});
+/** Moonlight that came through a broken lattice: white where it lands. */
+export const latticeTex = () => draw(256, 256, (g, w) => {
+  let r = 5; const R = () => (r = (r * 16807) % 2147483647) / 2147483647; g.fillStyle = '#000'; g.fillRect(0, 0, w, w); g.filter = 'blur(2px)';
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 5; x++) { const k = R(), v = k < .3 ? 255 : 60 + R() * 40; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(14 + x * 46, 10 + y * 40, 38, 33); }
+}, false);

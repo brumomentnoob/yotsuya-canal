@@ -2,8 +2,8 @@
 import { Sim } from '../../shared/sim.js';
 
 export class LocalSession {
-  constructor(name) { this.id = 'me'; this.solo = true; this.name = name; this.acc = 0; }
-  begin(h) { this.h = h; this.sim = new Sim({ solo: true }); this.sim.addPlayer('me', this.name, 0); h.begin(this.sim.snapshot()); }
+  constructor(name, chapter) { this.chapter = chapter; this.id = 'me'; this.solo = true; this.name = name; this.acc = 0; }
+  begin(h) { this.h = h; this.sim = new Sim({ solo: true, chapter: this.chapter }); this.sim.addPlayer('me', this.name, 0); h.begin(this.sim.snapshot()); }
   send(m) { this.sim?.input('me', m); }
   act(type, arg) { this.sim?.act('me', type, arg); this.flush(); }
   flush() { for (const e of this.sim.drain()) this.h.event(e); }
@@ -28,8 +28,9 @@ export class RemoteSession {
   }
   ask(ev, m) { return new Promise(r => { this.s.timeout(5000).emit(ev, m, (e, a) => r(e ? { ok: false, error: 'The server did not answer.' } : a)); }); }
   async enter(ev, m) { const r = await this.ask(ev, m); if (r.ok) { this.code = r.code; this.id = r.id; this.name = m.name; } return r; }
-  quick() { return this.enter('quick', { name: '' }); }
-  create(name) { return this.enter('create', { name }); }
+  quick(chapter) { return this.enter('quick', { name: '', chapter }); }
+  create(name, chapter) { return this.enter('create', { name, chapter }); }
+  chapter(n) { this.s.emit('chapter', { chapter: n }); }
   join(code, name) { return this.enter('join', { code, name }); }
   start() { this.s.emit('start', {}); }
   send(m) { this.s.volatile.emit('in', m); }

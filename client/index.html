@@ -26,6 +26,7 @@
 <div id="hud" hidden>
   <div id="top"><ul id="mates"></ul><div id="seals" aria-label="Ofuda"></div></div>
   <div id="goal"></div>
+  <div id="fires" hidden aria-label="Fire pots"><i></i><i></i><i></i><i></i></div>
   <div id="cross"></div>
   <div id="prompt" hidden><kbd id="pkey">E</kbd><span id="ptext"></span><i id="pbar"></i></div>
   <div id="say" role="status"></div>
@@ -61,6 +62,8 @@
 
 <div id="dead" role="status" hidden><canvas id="deadK"></canvas><p id="deadWhy"></p><p id="deadSub"></p></div>
 
+<div id="veil" hidden role="status">The water is moving the houses</div>
+
 <main id="menu">
   <section id="title">
     <header><p class="jp" aria-hidden="true">四谷堀</p><div><h1>Yotsuya Canal</h1><p class="lede">Five ofuda will open the torii. She walks the water between you and them. Do not meet her eyes.</p></div></header>
@@ -79,6 +82,9 @@
     </div>
     <div id="entry" hidden>
       <label class="name">Your name <input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Traveller"></label>
+      <div class="chap" role="group" aria-label="Chapter">
+        <button data-ch="1" aria-pressed="true"><small>Chapter 1</small>The canal quarter</button><button data-ch="2" aria-pressed="false"><small>Chapter 2</small>The flooded shrine</button><p></p>
+      </div>
       <button id="quick" class="primary" hidden>Play with anyone</button>
       <div id="online">
         <button id="create">Play with friends</button>
@@ -97,6 +103,9 @@
     <h2>Room <b id="rcode"></b></h2>
     <div class="share"><img id="qr" alt="QR code that opens this room on a phone" hidden><div><p id="shareHow">Send this link to your friends:</p><p id="link"></p><button id="copy">Copy link</button></div></div>
     <ul id="party"></ul>
+    <div class="chap" data-room="1" role="group" aria-label="Chapter">
+      <button data-ch="1" aria-pressed="true"><small>Chapter 1</small>The canal quarter</button><button data-ch="2" aria-pressed="false"><small>Chapter 2</small>The flooded shrine</button><p></p>
+    </div>
     <button id="begin" class="primary">Enter the district</button><p id="wait" hidden>Waiting for the host to lead the way.</p>
     <button id="leave">Leave room</button>
   </section>
@@ -111,6 +120,7 @@
       <dt>Paper burns</dt><dd>Burning an ofuda drives her off for a while, but a new one must then be found. Seal them on the gate to keep them safe.</dd>
       <dt>The first time, she only curses you</dt><dd>You can crawl, and a friend has 20 seconds to reach you and hold the use button. The second time there is no coming back, but you may follow the others as a spirit. Alone, there is no first time.</dd><dt>Nobody is left behind</dt><dd>The gate counts everyone still breathing.</dd>
       <dt>Hide, and hold your breath</dt><dd>Climb into a wardrobe or a sake tub. If she did not see you go in, she will not know. If she did, she comes and listens: hold your breath until she leaves. Even then, some nights she reaches in and pulls you out.</dd>
+      <dt>Chapter 2: the flooded shrine</dt><dd>Her comb, hairpin, mirror and medicine box lie on red stands inside the manor. Burn all four in the shrine fire, then cross the bridge before the water slows you to a crawl. She rises out of standing water and from behind paper doors. Put out your lantern, stand still, and she walks past. The temple bell stops her for a few breaths. Light all four fire pots around the veranda first, and the bell shuts her in the well.</dd>
       <dt>Not everything you see is there</dt><dd>She can appear for a moment where she is not. Those visions are only for you, and they cannot hurt you.</dd>
     </dl>
     <div id="keys"></div>

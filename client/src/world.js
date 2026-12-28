@@ -1,6 +1,6 @@
 // Pillar 1: the district, built plank by plank from the tile map.
 import * as THREE from 'three';
-import { MAP, W, H, CELL, tile, isRoom, isMass, DOORS, bridgeY, floorY, WELL, PILLARS, GATE_X, GATE_Z, centre, HIDES } from '../../shared/map.js';
+import { MAP, W, H, CELL, tile, isRoom, isMass, DOORS, bridgeY, floorY, WELL, PILLARS, GATE_X, GATE_Z, centre, HIDES, ofudaPose } from '../../shared/map.js';
 import { Batch } from './batch.js';
 import { buildHides } from './hideaway.js';
 import { U } from './materials.js';
@@ -8,16 +8,16 @@ import { ofudaTex } from './textures.js';
 import { makeChochin } from './lantern.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], EAVE = 2.75, WATER_Y = -1.15;
-const rnd = (a, b, s = 1) => { const v = Math.sin(a * 127.1 + b * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
+export const rnd = (a, b, s = 1) => { const v = Math.sin(a * 127.1 + b * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
 
 /** A wall's own coordinate frame: a runs along it, y up, o out into the alley. */
-function frame(mx, mz, nx, nz) {
+export function frame(mx, mz, nx, nz) {
   const ry = Math.atan2(nx, nz), tx = Math.cos(ry), tz = -Math.sin(ry);
   const at = (a, y, o) => [mx + tx * a + nx * o, y, mz + tz * a + nz * o];
   return { ry, at, box: (B, mat, a, y, o, sa, sy, so, opt = {}) => { const [x, , z] = at(a, y, o); B.box(mat, x, y, z, sa, sy, so, { ...opt, ry: ry + (opt.ry || 0) }); } };
 }
 /** Walls and hipped roofs around any set of cells. */
-function shell(B, inSet, { y0, yE, inset = 0, over = .62, depth = 1, rise = .62, wall }) {
+export function shell(B, inSet, { y0, yE, eave = '~', inset = 0, over = .62, depth = 1, rise = .62, wall }) {
   for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) if (inSet(cx, cz)) for (const [nx, nz] of DIRS) {
     if (inSet(cx + nx, cz + nz)) continue;
     const F = frame((cx + .5 + nx * .5) * CELL, (cz + .5 + nz * .5) * CELL, nx, nz), tx = Math.round(Math.cos(F.ry)), tz = Math.round(-Math.sin(F.ry));
@@ -46,10 +46,10 @@ function shell(B, inSet, { y0, yE, inset = 0, over = .62, depth = 1, rise = .62,
     }
   }
 }
-const CAP = new THREE.CircleGeometry(.075, 8), POLE = new THREE.CylinderGeometry(1, 1, 1, 10, 1), BARREL = new THREE.LatheGeometry([[.2, 0], [.25, .12], [.27, .3], [.25, .48], [.21, .6], [.19, .6], [.19, .55], [0, .55]].map(p => new THREE.Vector2(...p)), 14), BALL = new THREE.SphereGeometry(1, 12, 9);
-const pole = (B, mat, x, y, z, r, h, o = {}) => { const g = POLE.clone().scale(r, h, r); B.geo(mat, g, x, y, z, o); };
+export const CAP = new THREE.CircleGeometry(.075, 8), POLE = new THREE.CylinderGeometry(1, 1, 1, 10, 1), BARREL = new THREE.LatheGeometry([[.2, 0], [.25, .12], [.27, .3], [.25, .48], [.21, .6], [.19, .6], [.19, .55], [0, .55]].map(p => new THREE.Vector2(...p)), 14), BALL = new THREE.SphereGeometry(1, 12, 9);
+export const pole = (B, mat, x, y, z, r, h, o = {}) => { const g = POLE.clone().scale(r, h, r); B.geo(mat, g, x, y, z, o); };
 
-function facade(B, F, cx, cz, nx, nz, L, R) {
+export function facade(B, F, cx, cz, nx, nz, L, R) {
   const k = rnd(cx * 3 + nx, cz * 5 + nz, 9), w = L + R, mid = (R - L) / 2, tone = .75 + rnd(cx, cz, 2) * .5, G = .55;
   F.box(B, 'stone', mid, .1, .02, w, .26, .16, { uv: 2.2, grain: 'x', c: .8 });
   for (const a of [-L + .06, R - .06]) F.box(B, 'beam', a, EAVE / 2, .015, .13, EAVE, .13, { c: .7, foot: G, uv: .8 });
@@ -75,7 +75,7 @@ function facade(B, F, cx, cz, nx, nz, L, R) {
 }
 
 /** Two shoji leaves that slide into the walls when someone comes near. */
-function shojiLeaf(M) {
+export function shojiLeaf(M) {
   const B = new Batch(); B.box('paper', 0, 1.02, 0, .96, 1.62, .012, { uv: 1.7, c: .9 }); B.box('dry', 0, .14, 0, .98, .26, .03, { grain: 'x', c: .8 });
   for (const x of [-.475, .475]) B.box('dry', x, .95, 0, .045, 1.88, .035, { c: .7 }); B.box('dry', 0, 1.87, 0, .98, .045, .035, { grain: 'x', c: .7 });
   for (const x of [-.24, 0, .24]) B.box('dry', x, 1.05, 0, .014, 1.6, .026, { c: .8 }); for (let y = .5; y < 1.8; y += .27) B.box('dry', 0, y, 0, .95, .014, .026, { grain: 'x', c: .8 });
@@ -153,10 +153,10 @@ export function buildWorld(scene, M, T) {
   const otex = ofudaTex(), omat = new THREE.MeshStandardMaterial({ map: otex, roughness: .9, side: THREE.DoubleSide, emissive: 0xffd9a0, emissiveMap: otex, emissiveIntensity: .32 });
   const ogeo = new THREE.PlaneGeometry(.17, .42, 3, 8); { const p = ogeo.attributes.position; for (let i = 0; i < p.count; i++) { const y = .21 - p.getY(i); p.setZ(i, y * y * .5 + Math.sin(p.getX(i) * 14) * .012); } ogeo.computeVertexNormals(); }
   const gate = scene.getObjectByName('gate');
-  return { root, lamps, doors, sway, ogeo, omat, gate, willows };
+  return { root, lamps, doors, sway, gate, willows, item: i => { const p = ofudaPose(i), o = new THREE.Mesh(ogeo, omat); o.position.set(p.x, p.y, p.z); o.rotation.set(0, p.ry, (i % 5 - 2) * .05, 'YXZ'); return o; } };
 }
 
-function doorway(B, F) {
+export function doorway(B, F) {
   for (const a of [-.95, .95]) F.box(B, 'beam', a, EAVE / 2, .01, .13, EAVE, .16, { c: .8, foot: .55, uv: .8 });
   F.box(B, 'beam', 0, 2.24, 0, 2, .12, .16, { grain: 'x', c: .8, uv: .8 }); F.box(B, 'plaster', 0, 2.48, -.03, 2, .4, .06, { c: .7 });
   F.box(B, 'dry', 0, .27, -.14, 2, .07, .32, { grain: 'x' }); F.box(B, 'dry', 0, .13, -.02, 2, .24, .04, { grain: 'x', c: .4 });
@@ -194,8 +194,16 @@ function torii(B, scene, M, sway) {
   const rope = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, .085, 8), rp = rope.attributes.position, ru = rope.attributes.uv; for (let i = 0; i < rp.count; i++) { const k = 1 + .22 * Math.sin((ru.getX(i) * 90 + ru.getY(i) * 2) * Math.PI); rp.setY(i, (rp.getY(i)) * 1 + (k - 1) * .05); }
   B.geo('cloth', rope, 0, 0, 0, { tint: [.52, .43, .26], uv: 6 });
   for (const t of [-.66, -.22, .22, .66]) { const y0 = 2.98 - (1 - t * t) * .42; for (let k = 0; k < 4; k++) B.box('paper', GATE_X + t * 2.2 + (k % 2 ? .05 : -.03), y0 - .1 - k * .15, z + .02, .13, .17, .004, { rz: k % 2 ? .3 : -.3 }); }
-  // the sealed gate itself: iron-bound doors that open when the fifth ofuda is pressed on
-  const G = new Batch(), gate = new THREE.Group(); gate.name = 'gate';
+  gateDoors(B, scene, M);
+}
+/** Broken lid, wet rope. */
+export function well(B) {
+  const { x, z } = WELL; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; for (let k = 0; k < 3; k++) B.box('stone', x + Math.cos(a + k * .2) * .74, .13 + k * .25, z + Math.sin(a + k * .2) * .74, .3, .24, .22, { ry: -a - k * .2 + Math.PI / 2, c: .7 + rnd(i, k) * .5, uv: 1.2 }); } B.geo('dry', new THREE.CircleGeometry(.65, 20), x, .55, z, { rx: -Math.PI / 2, tint: [0, 0, 0] });
+    for (const s of [-1, 1]) pole(B, 'beam', x + s * .85, 1.15, z, .06, 2.3); B.box('beam', x, 2.25, z, 2.1, .1, .1, { grain: 'x' }); pole(B, 'cloth', x + .12, 1.4, z, .014, 1.7, { tint: [.5, .42, .28] }); for (const i of [0, 1, 3]) B.box('cedar', x - .5 + i * .27, .82, z + .1, .24, .04, 1.3, { ry: .1, grain: 'z' });
+}
+/** The sealed gate itself: iron-bound doors that open when the last seal is set. */
+export function gateDoors(B, scene, M) {
+  const gate = new THREE.Group(); gate.name = 'gate';
   for (const s of [-1, 1]) { const D = new Batch(), g = new THREE.Group(); for (let i = 0; i < 8; i++) D.box('board', -s * (.13 + i * .25), 1.5, 0, .245, 3, .1, { c: .75 + rnd(i, s) * .4 }); for (const y of [.4, 1.5, 2.6]) { D.box('iron', -s * 1, y, .06, 2, .13, .03, { grain: 'x' }); D.box('beam', -s * 1, y, -.08, 2, .16, .08, { grain: 'x' }); for (let i = 0; i < 6; i++) D.geo('iron', BALL, -s * (.2 + i * .33), y, .08, { s: .035 }); } D.build(M, g); g.traverse(o => { o.matrixAutoUpdate = true; }); g.position.set(GATE_X + s * 2, 0, GATE_Z - .1); g.userData.s = s; gate.add(g); }
   for (const s of [-1, 1]) { B.box('plaster', GATE_X + s * 3, 1.5, GATE_Z - .1, 2, 3, .22, { c: .8, foot: .5 }); B.box('beam', GATE_X + s * 2.05, 1.6, GATE_Z - .1, .22, 3.3, .3); B.box('kawara', GATE_X + s * 3.05, 3.08, GATE_Z - .1, 2.1, .16, .6, { grain: 'x' }); }
   B.box('beam', GATE_X, 3.2, GATE_Z - .1, 4.4, .24, .32, { grain: 'x' }); B.box('kawara', GATE_X, 3.42, GATE_Z - .1, 4.6, .16, .8, { grain: 'x' });
@@ -210,8 +218,7 @@ function props(B, scene, M, T, lamps, sway) {
   // jizo with red bibs
   for (const [x, z, ry] of [[35.0, 20.6, .5], [35.7, 20.5, .1], [36.4, 20.55, -.2], [39.4, 41.2, -1.2], [10.5, 6.45, 0], [20.6, 58.4, -1.4]]) { const h = .5 + rnd(x, z) * .2, d = [Math.sin(ry), Math.cos(ry)]; B.geo('stone', new THREE.LatheGeometry([[.17, 0], [.18, .05], [.15, .2], [.13, .4], [.07, .5], [0, .52]].map(p => new THREE.Vector2(...p)), 12), x, .1, z, { s: h * 2 }); B.box('stone', x, .06, z, .42, .14, .42, { ry }); B.geo('stone', BALL, x, .1 + h * 1.16, z, { s: .13 * h * 2 }); B.geo('cloth', new THREE.ConeGeometry(.19, .2, 10, 1, true, -1.6, 3.2), x + d[0] * .02, .1 + h * .86, z + d[1] * .02, { ry, s: h * 2, tint: [.45, .03, .02] }); }
   // the well: broken lid, wet rope
-  { const { x, z } = WELL; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; for (let k = 0; k < 3; k++) B.box('stone', x + Math.cos(a + k * .2) * .74, .13 + k * .25, z + Math.sin(a + k * .2) * .74, .3, .24, .22, { ry: -a - k * .2 + Math.PI / 2, c: .7 + rnd(i, k) * .5, uv: 1.2 }); } B.geo('dry', new THREE.CircleGeometry(.65, 20), x, .55, z, { rx: -Math.PI / 2, tint: [0, 0, 0] });
-    for (const s of [-1, 1]) pole(B, 'beam', x + s * .85, 1.15, z, .06, 2.3); B.box('beam', x, 2.25, z, 2.1, .1, .1, { grain: 'x' }); pole(B, 'cloth', x + .12, 1.4, z, .014, 1.7, { tint: [.5, .42, .28] }); for (const i of [0, 1, 3]) B.box('cedar', x - .5 + i * .27, .82, z + .1, .24, .04, 1.3, { ry: .1, grain: 'z' }); }
+  well(B);
   // stone lanterns
   for (const [x, z, on] of [[20.5, 7.4, 1], [27.5, 7.4, 1], [14.5, 61.5, 0], [35, 25.3, 1]]) { pole(B, 'stone', x, .09, z, .28, .18); pole(B, 'stone', x, .55, z, .1, .9); pole(B, 'stone', x, 1.04, z, .22, .12); for (const [a, b] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) B.box('stone', x + a * .13, 1.26, z + b * .13, .07, .32, .07); B.geo('stone', new THREE.ConeGeometry(.38, .3, 6), x, 1.57, z, { uv: [1.4, .25] }); B.geo('stone', BALL, x, 1.76, z, { s: .07 }); if (on) { B.box('lit', x, 1.26, z, .19, .28, .19, { tint: [2.2, 2, 1.8] }); lamps.push({ x, y: 1.35, z, c: 0xff8a3a, i: 2.4 }); } }
   // andon lamps burning in empty rooms
@@ -230,9 +237,8 @@ function props(B, scene, M, T, lamps, sway) {
 }
 
 /** Yanagi: the tree the dead of Yotsuya stand under. Fronds sway on the GPU. */
-function willow(scene, M, T) {
+export function willow(scene, M, T, spots = [[21.6, 20.6], [26.5, 33.2], [15.7, 45.4], [20.4, 53], [26.4, 24.8]]) {
   const bark = [], P = [], N = [], A = [], I = [], C = [];
-  const spots = [[21.6, 20.6], [26.5, 33.2], [15.7, 45.4], [20.4, 53], [26.4, 24.8]];
   for (const [x, z] of spots) {
     const r = k => rnd(x * 3, z * 7, k), top = 4 + r(1), curve = new THREE.CatmullRomCurve3([[0, -.6, 0], [.1 + r(2) * .2, 1, .1], [-.15, 2.2, -.1 + r(3) * .2], [.1, 3.3, 0], [.2, top, .1]].map(p => new THREE.Vector3(...p)));
     const g = new THREE.TubeGeometry(curve, 24, .2, 9), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const c = curve.getPointAt(uv.getX(i)), k = (1.25 - uv.getX(i) * .95) * (1 + .16 * Math.sin(uv.getY(i) * 25 + uv.getX(i) * 9)); p.setXYZ(i, c.x + (p.getX(i) - c.x) * k, c.y + (p.getY(i) - c.y) * k, c.z + (p.getZ(i) - c.z) * k); } g.computeVertexNormals(); g.translate(x, 0, z); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(p.count * 3).fill(.6), 3));

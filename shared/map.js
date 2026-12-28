@@ -2,9 +2,11 @@
 // so collision, line of sight and what you see can never disagree.
 //   #  building    .  alley        ~  canal      =  arched bridge
 //   r  tatami room d  shoji door   W  old well   X  beyond the sealed torii gate
+//   ,  flooded room  e  veranda     b  plank causeway          (chapter two)
 import { chooseHides } from './spots.js';
+import { MANOR } from './manor.js';
 export const CELL = 2;
-export const MAP = [
+const DISTRICT = [
   '########################',
   '##########XXXX##########',
   '##########XXXX##########',
@@ -38,32 +40,32 @@ export const MAP = [
   '#######....#############',
   '########################',
 ];
-export const W = MAP[0].length, H = MAP.length;
-export const GATE_Z = 6;              // world z of the sealed torii
-export const GATE_X = 24;
-export const SEALS_NEEDED = 5;
-export const START = { x: 18, z: 60 };
-export const WELL = { x: 37, z: 23, r: 0.85 };
-export const PILLARS = [{ x: 21.6, z: 7.1, r: 0.3 }, { x: 26.4, z: 7.1, r: 0.3 }, WELL];
+/** Everything below belongs to whichever chapter is in use. A server can run rooms in different chapters, so each Sim calls useChapter before it does anything. */
+export let chapter = 0, MAP, W, H, GATE_Z, GATE_X, SEALS_NEEDED, START, WELL, PILLARS, DOORS, walkCells, OFUDA_CELLS, HIDES, BRAZIERS, BELL, ALTAR;
+let SOLID;
 
 export const tile = (cx, cz) => (cz < 0 || cz >= H || cx < 0 || cx >= W) ? '#' : MAP[cz][cx];
 export const tileAt = (x, z) => tile(Math.floor(x / CELL), Math.floor(z / CELL));
-export const isRoom = t => t === 'r' || t === 'd';
+export const isRoom = t => t === 'r' || t === 'd' || t === ',';
 export const isMass = t => t === '#' || isRoom(t);
-export const canStand = (t, gateOpen) => t === '.' || t === 'r' || t === 'd' || t === '=' || t === 'W' || (t === 'X' && gateOpen);
+export const canStand = (t, gateOpen) => t === '.' || t === 'r' || t === 'd' || t === '=' || t === 'W' || t === ',' || t === 'e' || t === 'b' || (t === 'X' && gateOpen);
 const blocksSight = (t, gateOpen) => t === '#' || (t === 'X' && !gateOpen);
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-/** Shoji doorways: which way each one faces the alley. */
-export const DOORS = [];
-for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) if (tile(cx, cz) === 'd') {
-  const [dx, dz] = DIRS.find(([a, b]) => tile(cx + a, cz + b) === '.');
-  DOORS.push({ cx, cz, dx, dz, x: (cx + .5 + dx * .5) * CELL, z: (cz + .5 + dz * .5) * CELL });
+/** Shoji doorways: which way each one faces the alley. In the manor they stand between two rooms. */
+function findDoors() {
+  const out = [];
+  for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) if (tile(cx, cz) === 'd') {
+    const [dx, dz] = DIRS.find(([a, b]) => chapter === 2 ? canStand(tile(cx + a, cz + b)) : tile(cx + a, cz + b) === '.'), o = chapter === 2 ? 0 : .5;
+    out.push({ cx, cz, dx, dz, x: (cx + .5 + dx * o) * CELL, z: (cz + .5 + dz * o) * CELL });
+  }
+  return out;
 }
 
 export function floorY(x, z) {
   const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), t = tile(cx, cz);
+  if (chapter === 2) return t === 'r' || t === 'e' ? .3 : t === 'd' || t === 'b' ? .2 : t === '.' || t === 'W' ? .12 : 0;
   if (t === 'r') return 0.3;
   if (t === 'd') {
     const d = DOORS.find(o => o.cx === cx && o.cz === cz);
@@ -111,8 +113,6 @@ export function lineOfSight(ax, az, bx, bz, gateOpen) {
   return true;
 }
 
-export const walkCells = [];
-for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) if ('.rd='.includes(tile(cx, cz))) walkCells.push([cx, cz]);
 export const centre = (cx, cz) => ({ x: (cx + .5) * CELL, z: (cz + .5) * CELL });
 
 /** Dijkstra over tiles. The dead may cross water, slowly. Returns world waypoints, or null. */
@@ -137,20 +137,32 @@ export function findPath(ax, az, bx, bz, { water = false, gateOpen = false } = {
   return null;
 }
 
-// Where an ofuda can be pasted: [cell x, cell z]. It hangs on that cell's first solid wall.
-export const OFUDA_CELLS = [
-  [8, 5], [16, 5], [5, 10], [6, 12], [4, 18], [5, 16], [4, 22], [13, 22],
-  [19, 16], [19, 10], [21, 9], [2, 20], [5, 3], [15, 12], [19, 20], [2, 27], [13, 27], [8, 10], [16, 18],
-];
 export function ofudaPose(i) {
   const [cx, cz] = OFUDA_CELLS[i], c = centre(cx, cz);
   const [dx, dz] = [[0, -1], [-1, 0], [1, 0], [0, 1]].find(([a, b]) => tile(cx + a, cz + b) === '#');
+  if (chapter === 2) return { x: c.x + dx * .62, z: c.z + dz * .62, y: floorY(c.x, c.z) + .52, ry: Math.atan2(-dx, -dz) };
   return { x: c.x + dx * .86, z: c.z + dz * .86, y: floorY(c.x, c.z) + 1.35, ry: Math.atan2(-dx, -dz) };
 }
 
-/** Where a person can fold themselves away: wardrobes indoors, great sake tubs in the alleys. */
-export const HIDES = chooseHides({ cells: walkCells, centre,
-  ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && cz > 4 && !(pass === 1 && tile(cx, cz) !== '.'), wall: (cx, cz) => tile(cx, cz) === '#', kind: (cx, cz) => tile(cx, cz) === 'r' ? 'closet' : 'tub',
-  gap: 6.5, max: 15, avoid: [...[[10.4, 6.5], [36.9, 7.2], [4.45, 13], [29.5, 25], [13.6, 39.5], [40, 35.5], [4.5, 55.4], [15.5, 57.6], [27.4, 42.5], [4.4, 29], [42.5, 28.5], [19.7, 17.4], [31.7, 19], [5.7, 41], [43.6, 41.5], [15.7, 48], [35.7, 20.6], [39.4, 41.2], [20.6, 58.4], [20.5, 7.4], [27.5, 7.4], [14.5, 61.5], [35, 25.3], [33.4, 11.4], [8.6, 24.5], [13.3, 34.5], [27.4, 46.6], [9.95, 12.9], [38.05, 12.9], [29, 17.2], [7, 29.2], [31, 41.6]].map(([x, z]) => ({ x, z, d: 1.5 })), ...OFUDA_CELLS.map((_, i) => ({ ...ofudaPose(i), d: 1.6 })), ...DOORS.map(d => ({ ...d, d: 1.75 })), { ...START, d: 5 }, { ...WELL, d: 2.6 }, { x: GATE_X, z: GATE_Z, d: 6 }],
-});
-const SOLID = [...PILLARS, ...HIDES];
+// Where an ofuda can be pasted: [cell x, cell z]. It hangs on that cell's first solid wall.
+const PASTED = [
+  [8, 5], [16, 5], [5, 10], [6, 12], [4, 18], [5, 16], [4, 22], [13, 22],
+  [19, 16], [19, 10], [21, 9], [2, 20], [5, 3], [15, 12], [19, 20], [2, 27], [13, 27], [8, 10], [16, 18],
+];
+
+const CH1 = { MAP: DISTRICT, GATE_Z: 6, GATE_X: 24, SEALS_NEEDED: 5, START: { x: 18, z: 60 }, WELL: { x: 37, z: 23, r: .85 }, POSTS: [{ x: 21.6, z: 7.1, r: .3 }, { x: 26.4, z: 7.1, r: .3 }], OFUDA_CELLS: PASTED, BRAZIERS: [], BELL: null, ALTAR: null,
+  PROPS: [[10.4, 6.5], [36.9, 7.2], [4.45, 13], [29.5, 25], [13.6, 39.5], [40, 35.5], [4.5, 55.4], [15.5, 57.6], [27.4, 42.5], [4.4, 29], [42.5, 28.5], [19.7, 17.4], [31.7, 19], [5.7, 41], [43.6, 41.5], [15.7, 48], [35.7, 20.6], [39.4, 41.2], [20.6, 58.4], [20.5, 7.4], [27.5, 7.4], [14.5, 61.5], [35, 25.3], [33.4, 11.4], [8.6, 24.5], [13.3, 34.5], [27.4, 46.6], [9.95, 12.9], [38.05, 12.9], [29, 17.2], [7, 29.2], [31, 41.6]], hide: { gap: 6.5, max: 15, from: 4, out: '.' } };
+const ready = {};
+/** Make chapter n the current map. Cheap after the first time. */
+export function useChapter(n) {
+  n = n === 2 ? 2 : 1; if (n === chapter) return; chapter = n; let c = ready[n];
+  if (!c) {
+    c = ready[n] = { ...(n === 2 ? MANOR : CH1) }; ({ MAP, GATE_Z, GATE_X, START, WELL, OFUDA_CELLS, BRAZIERS, BELL, ALTAR } = c); W = c.W = MAP[0].length; H = c.H = MAP.length; c.PILLARS = [...c.POSTS, WELL]; c.DOORS = DOORS = findDoors(); c.walkCells = walkCells = [];
+    for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) if ('.rd=,eb'.includes(tile(cx, cz))) walkCells.push([cx, cz]);
+    const h = c.hide; /* wardrobes indoors, great sake tubs outside */ c.HIDES = chooseHides({ cells: walkCells, centre, ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && cz > h.from && !(pass === 1 && tile(cx, cz) !== h.out), wall: (cx, cz) => tile(cx, cz) === '#', kind: (cx, cz) => tile(cx, cz) === 'r' ? 'closet' : 'tub', gap: h.gap, max: h.max,
+      avoid: [...c.PROPS.map(([x, z, d = 1.5]) => ({ x, z, d })), ...OFUDA_CELLS.map((_, i) => ({ ...ofudaPose(i), d: 1.6 })), ...DOORS.map(d => ({ ...d, d: 1.75 })), { ...START, d: 5 }, { ...WELL, d: 2.6 }, { x: GATE_X, z: GATE_Z, d: 6 }] });
+    c.SOLID = [...c.PILLARS, ...c.HIDES, ...BRAZIERS, ...(BELL ? [BELL, ALTAR] : [])];
+  }
+  ({ MAP, W, H, GATE_Z, GATE_X, SEALS_NEEDED, START, WELL, PILLARS, DOORS, walkCells, OFUDA_CELLS, HIDES, BRAZIERS, BELL, ALTAR, SOLID } = c);
+}
+useChapter(1);

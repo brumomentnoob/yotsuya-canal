@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 export const U = { // uniforms shared by every custom shader
-  uTime: { value: 0 }, uNoise: { value: null }, uMap: { value: null }, uMapSize: { value: new THREE.Vector2() }, uFine: { value: 1 },
+  uTime: { value: 0 }, uNoise: { value: null }, uMap: { value: null }, uMapSize: { value: new THREE.Vector2() }, uFine: { value: 1 }, uWater: { value: -1.1 },
 };
 
 function patch(mat, { wet = false, puddles = false, key }) {
@@ -58,6 +58,7 @@ export function makeMaterials(T) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.6,scum);');
   };
   M.water = water;
+  const flood = M.flood = water.clone(); flood.onBeforeCompile = water.onBeforeCompile; flood.opacity = .84; flood.depthWrite = false; // chapter two: you can just see the floor under it
   // dark gradient strips where walls meet ground
   M.contact = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
