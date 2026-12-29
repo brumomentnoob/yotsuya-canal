@@ -280,7 +280,7 @@ async function findServer() {
   $('online').hidden = $('quick').hidden = true; if (__STANDALONE__) { $('site').hidden = false; return note('This page is for playing alone.'); }
   note('Looking for the room server.'); remote = await RemoteSession.connect(handlers, () => { if (!remote && mode === 'title') note('The room server is waking up, which can take a minute. You can play alone meanwhile.'); }); if (!remote) return note('The room server did not answer, so only solo play is available. Reload to try again.'); if (window.RTCPeerConnection) remote.v = new Voice(remote, sound); /* listen even before speaking */ $('online').hidden = $('quick').hidden = false; note(''); remote.ask('count', {}).then(c => { if (c.ok && c.n > 0 && !$('note').textContent) note(c.n === 1 ? 'One person is out there now.' : `${c.n} people are playing now.`); }); const c = new URLSearchParams(location.search).get('room'); if (c) { $('code').value = c.toUpperCase().slice(0, 4); note(`Press Join to enter room ${$('code').value}.`); }
 }
-const SITE = location.origin.startsWith('http') ? location.origin : '';
+const SITE = 'https://sugisawa-village.onrender.com';
 async function share(b) { // the phone's own share sheet where there is one, otherwise the clipboard
   const text = 'Sugisawa is on no map. Come and see why. Free in the browser.'; try { if (navigator.share) return await navigator.share({ title: document.title, text, url: SITE }); } catch (e) { if (e.name === 'AbortError') return; }
   const t = b.textContent; try { await navigator.clipboard.writeText(`${text} ${SITE}`); b.textContent = 'Link copied'; } catch { b.textContent = SITE.replace('https://', ''); } setTimeout(() => { b.textContent = t; }, 2600);
