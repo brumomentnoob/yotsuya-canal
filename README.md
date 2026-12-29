@@ -109,3 +109,11 @@ client/src/
 Other commands: `npm run dev` (live reload), `npm test` (rules check), `npm run build:solo` (one offline HTML file in `dist-solo/`, solo play only).
 
 The same rules file runs on the server and in solo mode. Clients predict their own walking, and the server checks each step and decides everything else.
+
+## Hands, story and endings
+
+- `client/src/handshape.js` builds one continuous hand (wrist, palm, five fingers with three joints each, nails) in a background worker. `hand.js` adds the skeleton, skin and grips. `arms.js` holds the sleeves, your own gestures and everyone else's.
+- `shared/story.js` is the script: opening, four story beats, the keepsake and the endings. `shared/tale.js` runs it on the server, so everybody sees the same thing.
+- **True escape:** carry out the keepsake, and everybody who came in walks out. **Cursed exit:** you got out, but the keepsake or a person was left behind.
+- New messages: `act: skip` (the host skips the opening for all; guests vote). New events: `intro_vote`, `intro_end`, `beat`, `relic`. `won` and `lost` now carry `end`, `relic`, `beats`, `t` and `team`. Snapshots add `in`, `bt` and `rl`.
+- Mobile and Battery use a lighter hand without fine skin detail, and fingers snap to their pose instead of easing.

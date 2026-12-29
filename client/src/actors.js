@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeChochin, setFlame } from './lantern.js';
 import { buildOiwa, lensHair } from './oiwa.js';
+import { makeArms, figureHand, gesture } from './arms.js';
+import { makeHand, skinMaterial } from './hand.js';
+export { loadHands } from './hand.js';
 
 const V2 = p => new THREE.Vector2(...p);
 const G = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.order = 'YXZ'; parent.add(g); return g; };
@@ -92,7 +95,7 @@ function squash(root, keep) {
 }
 /** Bend a hand once and for good, so its twenty small pieces can be joined. */
 const clench = (f, p0, q0) => { for (const [p, q] of f) { p.rotation.x = p0; q.rotation.x = q0; } };
-function fuse(wr, skin) { const L = []; wr.updateMatrixWorld(true); const inv = wr.matrixWorld.clone().invert(); wr.traverse(o => { if (o.isMesh && o.material === skin) L.push([o, inv.clone().multiply(o.matrixWorld)]); }); for (const [o, m] of L) { o.removeFromParent(); m.decompose(o.position, o.quaternion, o.scale); wr.add(o); } }
+function fuse(wr, skin) { const L = []; wr.updateMatrixWorld(true); const inv = wr.matrixWorld.clone().invert(); wr.traverse(o => { if (o.isMesh && o.material === skin) L.push([o, inv.clone().multiply(o.matrixWorld)]); }); if (!L.length) return; for (const [o, m] of L) { o.removeFromParent(); m.decompose(o.position, o.quaternion, o.scale); wr.add(o); } }
 
 const figures = new Map();
 /** Each cloak is built once and used again, match after match. */
@@ -110,7 +113,7 @@ function makeAvatar(T, slot) {
   const hood = new THREE.SphereGeometry(1, 36, 26, 0, Math.PI * 2, 0, Math.PI * .86), hp = hood.attributes.position; // okoso-zukin: a cloth hood open at the face
   for (let i = 0; i < hp.count; i++) { let x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i); const fr = z > .35 && y > -.75 ? Math.min(1, (z - .35) * 2.2) : 0; z -= fr * (z - .42) * .95; x *= 1 + fr * .06; const low = y < -.2 ? (-.2 - y) * .55 : 0; hp.setXYZ(i, x * (.112 + low * .07), y * .145 + .008, z * (.13 + low * .03) - .008); } hood.computeVertexNormals(); add(R.head, hood, cloak);
   add(R.head, new THREE.TorusGeometry(.088, .013, 8, 30).scale(.98, 1.28, 1), dark, 0, .005, .058);
-  R.arms = [-1, 1].map(s => { const sh = G(R.chest, s * .175, .36, 0); add(sh, new THREE.SphereGeometry(.066, 20, 14), cloak, 0, -.016, 0); add(sh, drape(.3, [[0, .065], [1, .1]], { folds: 5, depth: .08, flat: .7, seed: s, rows: 8, seg: 32 }), cloak, 0, -.13, 0); const el = G(sh, 0, -.27, 0); add(el, new THREE.SphereGeometry(.07, 16, 12), cloak); add(el, drape(.24, [[0, .088], [1, .125]], { folds: 5, depth: .1, flat: .72, seed: s + 2, rows: 8, seg: 32 }), cloak, 0, -.09, -.02); limb(el, skin, .03, .022, .25); const wr = G(el, 0, -.25, 0), hh = hand(wr, skin, 1); return { s, sh, el, wr, f: hh.f }; });
+  R.arms = [-1, 1].map(s => { const sh = G(R.chest, s * .175, .36, 0); add(sh, new THREE.SphereGeometry(.066, 20, 14), cloak, 0, -.016, 0); add(sh, drape(.3, [[0, .065], [1, .1]], { folds: 5, depth: .08, flat: .7, seed: s, rows: 8, seg: 32 }), cloak, 0, -.13, 0); const el = G(sh, 0, -.27, 0); add(el, new THREE.SphereGeometry(.07, 16, 12), cloak); add(el, drape(.24, [[0, .088], [1, .125]], { folds: 5, depth: .1, flat: .72, seed: s + 2, rows: 8, seg: 32 }), cloak, 0, -.09, -.02); limb(el, skin, .03, .022, .25); const wr = G(el, 0, -.25, 0), hh = s < 0 ? figureHand(wr, s, 'pole', 0) : figureHand(wr, s); if (s < 0) hh.h.rotation.z = .95; return { s, sh, el, wr, f: hh.f, hand: hh }; });
   // lantern on its pole in the right hand (the avatar faces +z, so its right is -x)
   const A = R.arms[0], stick = G(A.wr, 0, -.07, 0); const st = new THREE.CylinderGeometry(.009, .012, .5, 8); st.rotateX(Math.PI / 2); add(stick, st, wood, 0, 0, .17); R.swing = G(stick, 0, 0, .4); const L = makeChochin('御用', { scale: .95 }); R.swing.add(L); R.lantern = L; R.stick = stick; L.traverse(o => { o.castShadow = false; });
   clench(A.f, -1.1, -1.3); root.updateMatrixWorld(true); for (const q of R.arms) fuse(q.wr, skin); squash(root, L); L.traverse(o => { o.castShadow = false; });
@@ -122,7 +125,7 @@ function makeAvatar(T, slot) {
       down += ((s.state === 'down' ? 1 : 0) - down) * Math.min(1, dt * 5); body.rotation.x = down * 1.42; body.position.set(0, down * .2 + Math.abs(Math.sin(ph)) * .028 * w, 0);
       R.legs.forEach((l, i) => { const a = ph + i * Math.PI; l.h.rotation.x = -Math.sin(a) * (.42 + run * .3) * w; l.k.rotation.x = Math.max(0, Math.cos(a)) * (.6 + run * .6) * w; });
       R.chest.rotation.set(.05 + run * .22, Math.sin(ph) * .07 * w, 0); R.head.rotation.x = -s.pitch * .75 + Math.sin(time * 1.1) * .02 - down * .5;
-      const [a, b] = R.arms; a.sh.rotation.set(-.75 + Math.sin(ph) * .08 * w - s.pitch * .3, 0, -.12); a.el.rotation.x = -.85; a.wr.rotation.x = 0; R.stick.rotation.x = 1.45 + s.pitch * .3 - down; b.sh.rotation.set(Math.sin(ph) * (.35 + run * .4) * w, 0, .14); b.el.rotation.x = -.25 - run * .8;
+      const [a, b] = R.arms; a.sh.rotation.set(-.75 + Math.sin(ph) * .08 * w - s.pitch * .3, 0, -.12); a.el.rotation.x = -.85; a.wr.rotation.x = 0; R.stick.rotation.x = 1.45 + s.pitch * .3 - down; b.sh.rotation.set(Math.sin(ph) * (.35 + run * .4) * w, 0, .14); b.el.rotation.x = -.25 - run * .8; gesture(R, body, s, dt, time);
       const f = Math.cos(ph) * w; vy += ((f - lp) * 6 - sway * 28 - vy * 2.4) * dt; lp = f; sway += vy * dt; R.swing.rotation.set(sway * .8 + Math.sin(time * 1.4) * .03, 0, sway * .5 + Math.sin(time * 1.1) * .04);
       lamp += ((s.lantern && s.state === 'up' ? 1 : 0) - lamp) * Math.min(1, dt * 9); setFlame(R.lantern, lamp); R.lantern.getWorldPosition(lampPos); lampPos.y -= .25; return lamp;
     },
@@ -160,21 +163,20 @@ export function makeLegs(T) {
   };
 }
 /** Your own sleeve, hand, pole and lantern. Rides the camera with spring inertia. */
-export function makeHands(T) {
+export function makeHands(T, low = false) {
   const root = new THREE.Group(), skin = new THREE.MeshPhysicalMaterial({ color: 0x7a5540, roughness: .72, sheen: .4, sheenColor: new THREE.Color(.5, .2, .1), emissive: 0x6b3a20, emissiveIntensity: .12 }), wood = new THREE.MeshStandardMaterial({ map: T.beam.map, normalMap: T.beam.normalMap, roughness: .5 }), cl = fabric(T, 0x39465c, { sheen: 0, normalScale: new THREE.Vector2(.25, .25), roughness: 1, roughnessMap: null, emissive: 0x4a4038, emissiveMap: T.cloth.map, emissiveIntensity: .8 }), g = G(root, .27, -.215, -.42);
-  const grip = new THREE.Vector3(.036, -.03, .035), reach = new THREE.Vector3(-.09, .15, -.24).normalize(), arm = G(g); // forearm: local -y runs elbow to grip
-  arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), reach); arm.position.copy(grip).addScaledVector(reach, -.29);
-  const fore = limb(arm, skin, .036, .024, .25); fore.position.y = .02; add(arm, drape(.3, [[0, .078], [.6, .062], [1, .054]], { folds: 6, depth: .12, flat: .8, seed: 1, rows: 12, seg: 40 }), cl, 0, .04, 0); const h = hand(G(arm, 0, -.225, 0), skin, .95); h.h.rotation.set(.1, 2.5, 0); h.f.forEach(([a, b], i) => { a.rotation.x = i === 4 ? -.7 : -1.45; b.rotation.x = i === 4 ? -.7 : -1.6; });
   const pole = new THREE.CylinderGeometry(.0062, .0085, .46, 10); pole.rotateX(Math.PI / 2); pole.translate(0, 0, -.13); const stick = G(g, .035, .0, -.0); stick.rotation.set(.42, .16, 0); add(stick, pole, wood);
   const swing = G(stick, 0, 0, -.35), L = makeChochin('御用', { scale: .62 }); swing.add(L); L.userData.glow.scale.setScalar(.95);
+  const arms = makeArms(root, { cloth: cl, tone: 0xad8a76, glow: 0.12, low, grip: { parent: g, at: [.035, .012, -.018], axis: [-.14, .4, -.9], back: [.86, -.42, .2], elbow: [.42, -.6, .68], r: .0078, skew: .5, pose: 'pole' } }), AS = {};
   root.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   const ofuda = new THREE.Group(); root.add(ofuda);
   let sx = 0, sz = 0, vx = 0, vz = 0, lamp = 1, raise = 1, lagX = 0, lagY = 0; const flamePos = new THREE.Vector3();
   return {
-    root, flamePos, L,
+    root, flamePos, arms, L,
     update(dt, time, s) { // s: {dyaw, dpitch, bobX, bobY, speed, on, dread, down}
       const k = Math.min(dt, .04); vx += (-sx * 60 - vx * 3.2 + s.dpitch * 26 - s.accel * 1.6) * k; vz += (-sz * 60 - vz * 3.2 + s.dyaw * 30 + s.bobX * 9) * k; sx += vx * k; sz += vz * k;
-      raise += ((s.down ? -.6 : s.on ? 1 : .28) - raise) * Math.min(1, dt * 6); lagX += (THREE.MathUtils.clamp(s.dyaw * 1.1, -.09, .09) - lagX) * Math.min(1, dt * 9); lagY += (THREE.MathUtils.clamp(s.dpitch * .8, -.06, .06) - lagY) * Math.min(1, dt * 9);
+      const was = raise; raise += ((s.down ? -.6 : s.on ? 1 : .28) - raise) * Math.min(1, dt * 6); lagX += (THREE.MathUtils.clamp(s.dyaw * 1.1, -.09, .09) - lagX) * Math.min(1, dt * 9); lagY += (THREE.MathUtils.clamp(s.dpitch * .8, -.06, .06) - lagY) * Math.min(1, dt * 9);
+      Object.assign(AS, { do: s.do, aid: s.aid, prog: s.prog, run: s.run, bob: s.bob, dread: s.dread / 100, lift: (raise - was) / Math.max(dt, .004) * .12 }); arms.quality(!!s.low); arms.update(dt, time, AS);
       const tr = s.dread / 100, sh = tr * tr * .007; g.position.set(.27 + lagX + s.bobX * .012 + Math.sin(time * 31) * sh, -.215 - (1 - raise) * .24 - lagY + s.bobY * .012 + Math.sin(time * 37 + 1) * sh, -.42); g.rotation.set(-(1 - raise) * .5, 0, lagX * .8);
       swing.rotation.set(-.42 - g.rotation.x + sx + Math.sin(time * 1.3) * .03, -.16, sz + Math.sin(time * .9) * .035); lamp += ((s.on ? 1 : 0) - lamp) * Math.min(1, dt * 11);
       const fl = lamp * (.88 + .08 * Math.sin(time * 11 + Math.sin(time * 7) * 2) + .05 * Math.sin(time * 23.7) - tr * .28 * Math.max(0, Math.sin(time * 17) * Math.sin(time * 5.3))); setFlame(L, fl); L.getWorldPosition(flamePos); flamePos.y -= .16; return fl;

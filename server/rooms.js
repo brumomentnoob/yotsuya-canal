@@ -1,5 +1,6 @@
 // Lobby, rooms and the authoritative loop.
 import { Sim } from '../shared/sim.js';
+import { INTRO } from '../shared/tale.js';
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 4, HZ = 20, MAX_ROOMS = 150;
 const clean = s => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14) || 'Traveller';
@@ -19,7 +20,7 @@ export function attachRooms(io) {
     for (const e of r.sim.drain()) (e.type === 'correct' || e.type === 'tell') ? io.to(e.id).emit('ev', e) : io.to(r.code).emit('ev', e);
   };
   function begin(r) {
-    r.sim = new Sim({ chapter: r.chapter, last: r.laid?.[r.chapter] }); (r.laid ||= {})[r.chapter] = r.sim.laid; // never the same places twice running
+    r.sim = new Sim({ intro: INTRO, chapter: r.chapter, last: r.laid?.[r.chapter] }); (r.laid ||= {})[r.chapter] = r.sim.laid; // never the same places twice running
     for (const [id, m] of r.members) r.sim.addPlayer(id, m.name, m.slot);
     io.to(r.code).emit('begin', r.sim.snapshot());
     clearInterval(r.loop);
@@ -78,7 +79,7 @@ export function attachRooms(io) {
     on('chapter', m => { if (room && !room.open && room.host === socket.id && room.sim?.phase !== 'play') { room.chapter = which(m.chapter); lobby(room); } }); // the host decides where everyone goes
     on('leave', leave);
     on('in', m => { if (room?.sim?.phase !== 'play') return; const me = room.members.get(socket.id), k = `${m.x},${m.z},${m.yaw},${m.breath}`; if (me && me.k !== k) { me.k = k; me.seen = performance.now(); } room.sim.input(socket.id, m); });
-    on('act', m => { if (room?.sim?.phase === 'play') { room.sim.act(socket.id, m.type, m.arg); flush(room); } });
+    on('act', m => { if (room?.sim?.phase === 'play') { m.type === 'skip' ? room.sim.skip(socket.id, room.host === socket.id) : room.sim.act(socket.id, m.type, m.arg); flush(room); } });
     // WebRTC voice: the server only passes notes between people in the same room
     on('voice', m => { if (room?.open) return; const me = room?.members.get(socket.id); if (me) { me.voice = !!m.on; lobby(room); } });
     on('sig', m => { if (!room?.open && room?.members.has(m.to)) io.to(m.to).emit('sig', { from: socket.id, data: m.data }); });
