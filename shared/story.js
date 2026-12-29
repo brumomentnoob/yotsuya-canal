@@ -1,0 +1,17 @@
+// What happened here, in the order you are likely to find it out.
+import { SPOTS, floorY } from './map.js';
+export const relicPlaces = () => SPOTS.map(s => ({ x: s.x, z: s.z, y: s.y ?? floorY(s.x, s.z) + .02, ry: (s.ry || 0) + .6 }));
+export const STORY = {
+  1: {
+    kanji: '杉澤村', place: 'Aomori, a road that is not on the map', record: 'Registry status',
+    intro: ['One winter before the war, a man in Sugisawa took his axe from house to house. Then he went home.', 'The prefecture tore up the register and took the village off the map. It is easier to lose a place than explain it.', "One of you had a grandmother who was born here. You want her name back.", 'He hears running. He walks past a dark lantern in tall grass. If somebody falls, go back for them.'],
+    relic: { take: 'Take the name tablet', name: 'His name tablet', text: 'A mortuary tablet, carved but never placed. It has his name on it. Nobody would carry it down.', kind: 'tablet' },
+    beats: [
+      { on: (e, s) => e.type === 'pickup' && e.kind === 'page' && s.pages >= 1, from: 'The first page', text: 'Eleven households. One steady line through each. The clerk did not lift his pen.', fx: 'lamps' },
+      { on: (e, s) => e.type === 'pickup' && e.kind === 'page' && s.pages >= 2, from: "In a child's writing", text: '"Father has been sharpening since noon." He was never given a grave. His name tablet is still up here somewhere.', fx: 'doors' },
+      { on: e => e.type === 'pickup' && e.kind === 'key', from: 'Paper wrapped round the key', text: '"I have locked the road so that he stays with us. Forgive me. The priest."', fx: 'dark' },
+      { on: e => e.type === 'open', from: 'The last line of the register', text: 'His own name, at the bottom. It is the only one nobody crossed out.', fx: 'bell' },
+    ],
+    ends: { true: ['You came back down the mountain', 'You lay the pages and the tablet on the counter in Aomori. The clerk reads every name aloud, the last one too, and stamps it.', 'Entered: 11 households'], cursed: ['You came back down the mountain', 'The clerk looks through the pages twice and hands you back four blank sheets. At night you hear iron on your stairs.', 'Still erased'], lost: ['Nobody came back down', 'In spring a forester finds a lantern on a path that is not on his map.', 'Still erased'] },
+  },
+};

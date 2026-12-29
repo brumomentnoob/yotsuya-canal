@@ -1,6 +1,7 @@
 // Authoritative rules. The server runs one Sim per room; solo play runs one in the browser.
 import { START, TORII_Z, GATE_X, LOOP_Z, HOME, SPOTS, PILES, HIDES, walkCells, centre, tileAt, canStand, isRoom, resolve, lineOfSight, findPath } from './map.js';
 import { hiding, freshHide } from './hide.js';
+import { tellTales } from './tale.js';
 
 export const RULES = {
   walk: 2.5, sprint: 4.3, crouch: 1.35, radius: .32, reach: 1.8, crawl: .75, graceSeconds: 26, reviveSeconds: 3.2, bleedSeconds: 20, killSeconds: 3.3, falls: 1,
@@ -11,14 +12,15 @@ const TAU = Math.PI * 2, wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI
 const AWAY = new Set(['dormant', 'banished', 'feast']);
 
 export class Sim {
-  constructor({ solo = false, seed = (Math.random() * 2 ** 32) >>> 0, last = null } = {}) {
+  constructor({ solo = false, seed = (Math.random() * 2 ** 32) >>> 0, last = null, intro = 0 } = {}) {
     this.solo = solo; this.rng = seed; this.t = 0; this.phase = 'play'; this.players = new Map(); this.events = [];
     this.pages = 0; this.key = false; this.open = false; this.flares = []; this.fid = 0; this.loops = 0; this.piles = PILES.map(() => 0); this.stats = { entered: 0 };
     this.items = []; this.stock(last?.it || []); this.laid = { it: this.items.map(o => o.i) }; // for the next match to avoid
     this.ghost = { x: 26, z: 12, yaw: 0, mode: 'dormant', timer: RULES.graceSeconds, target: null, path: [], repath: 0, notice: 0, lost: 0, lonely: 0, seen: null, dx: 0, dz: 1 };
+    this.startTale(intro, seed, this.items.map(o => SPOTS[o.i]));
   }
   rand() { let t = this.rng = (this.rng + 0x6D2B79F5) >>> 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 2 ** 32; }
-  emit(type, data = {}) { this.events.push({ type, ...data }); }
+  emit(type, data = {}) { this.events.push({ type, ...this.tell(type, data) }); this.tellLate(); }
   drain() { const e = this.events; this.events = []; return e; }
   /** One page in each part of the village, one key, two spare flares: never where they lay in the match before. */
   stock(last) {
@@ -40,17 +42,19 @@ export class Sim {
   input(id, m) {
     const p = this.players.get(id); if (!p || ![m.x, m.z, m.yaw, m.pitch].every(Number.isFinite)) return;
     p.yaw = wrap(m.yaw); p.pitch = clamp(m.pitch, -1.5, 1.5); p.hold = !!m.hold; p.breath = !!m.breath; if (p.state !== 'up') return this.crawl(p, m);
+    if (this.intro > 0) { p.lastIn = this.t; return; }
     if (p.hide >= 0) { p.lastIn = this.t; return; } if (p.lantern !== !!m.lantern) { p.lantern = !!m.lantern; this.emit('lantern', { id, on: p.lantern, x: p.x, z: p.z }); }
     p.crouch = !!m.crouch; p.sprint = !!m.sprint && !!m.moving && !p.crouch; p.moving = !!m.moving;
     const limit = RULES.sprint * 1.25 * Math.min(1, this.t - p.lastIn) + .45, [rx, rz] = resolve(m.x, m.z, RULES.radius - .04);
     if (Math.hypot(rx - p.x, rz - p.z) > limit || !canStand(tileAt(rx, rz))) this.emit('correct', { id, x: p.x, z: p.z }); else { p.x = rx; p.z = rz; } p.lastIn = this.t;
   }
   act(id, type, arg) {
-    const p = this.players.get(id); if (!p || this.phase !== 'play') return;
+    const p = this.players.get(id); if (!p || this.phase !== 'play') return; if (type === 'skip') return this.skip(id); if (this.intro > 0) return;
     if (type === 'ping') { if (PINGS.includes(arg) && p.state !== 'taken') { this.emit('ping', { id, kind: arg, x: p.x, z: p.z }); if (arg !== 'quiet') this.noise(p, arg === 'run' ? 13 : 8); } return; }
     if (p.state !== 'up') return; if (type === 'flare') return this.throwFlare(p); if (type === 'stone') return this.throwStone(p); if (type !== 'use') return; if (p.hide >= 0) return this.leaveHide(p); this.use(p);
   }
   use(p) {
+    if (p.hide < 0 && this.takeRelic(p)) return;
     let i = -1, bd = RULES.reach; this.items.forEach((o, k) => { const d = dist(SPOTS[o.i], p); if (d < bd) { bd = d; i = k; } });
     if (i >= 0) {
       const o = this.items.splice(i, 1)[0], s = SPOTS[o.i]; if (o.kind === 'page') this.pages++; else if (o.kind === 'key') this.key = true; else p.flares++;
@@ -96,7 +100,7 @@ export class Sim {
 
   // ---- step ----
   tick(dt) {
-    if (this.phase !== 'play') return; this.t += dt; for (let i = 0; i < this.piles.length; i++) this.piles[i] = Math.max(0, this.piles[i] - dt);
+    if (this.phase !== 'play') return; if (this.opening(dt)) return; this.t += dt; for (let i = 0; i < this.piles.length; i++) this.piles[i] = Math.max(0, this.piles[i] - dt);
     for (let i = this.flares.length - 1; i >= 0; i--) if ((this.flares[i].t -= dt) <= 0) this.flares.splice(i, 1);
     for (const p of this.players.values()) this.tickPlayer(p, dt); this.tickGhost(dt);
     const alive = [...this.players.values()].filter(p => p.state !== 'taken'), up = alive.filter(p => p.state === 'up');
@@ -170,7 +174,7 @@ export class Sim {
     if (g.mode === 'investigate') { if ((g.pause -= dt) > 0) return; if (g.path.length) return this.stride(dt, 2.1 + .6 * this.anger); g.yaw += Math.sin(this.t * 1.7) * dt * 1.3; if ((g.timer -= dt) <= 0) this.patrol(); return; }
     // patrol: the same rounds he walked that night, bending toward wherever people are
     g.lonely += dt; if (g.lonely > 42 - 18 * this.anger && dist(any, g) > 16) { g.lonely = 0; const a = any; g.path = findPath(g.x, g.z, a.x, a.z)?.slice(0, -4) || []; }
-    if (!g.path.length) { const reach = 24 - 10 * this.anger, near = walkCells.filter(([cx, cz]) => { const d = dist(centre(cx, cz), any); return d > 3 && d < reach; }), [cx, cz] = near[Math.floor(this.rand() * near.length)] || walkCells[0], q = centre(cx, cz); g.path = findPath(g.x, g.z, q.x, q.z) || []; }
+    if (!g.path.length) { const reach = 24 - 10 * this.anger, near = walkCells.filter(([cx, cz]) => { const d = dist(centre(cx, cz), any); return d > 3 && d < reach; }), [cx, cz] = near[Math.floor(this.rand() * near.length)] || walkCells[0], q = this.roundStop() || centre(cx, cz); g.path = findPath(g.x, g.z, q.x, q.z) || []; }
     this.stride(dt, best ? .5 : 1.3 + .6 * this.anger);
   }
   stride(dt, speed) {
@@ -180,10 +184,11 @@ export class Sim {
   snapshot() {
     const g = this.ghost, hid = g.mode === 'dormant' || g.mode === 'banished';
     return {
-      t: r2(this.t), ph: this.phase, pg: this.pages, key: this.key ? 1 : 0, open: this.open, lp: this.loops, it: this.items.map(o => o.i), fl: this.flares.map(f => [f.id, r2(f.x), r2(f.z), r2(f.t)]),
+      ...this.taleState(), t: r2(this.t), ph: this.phase, pg: this.pages, key: this.key ? 1 : 0, open: this.open, lp: this.loops, it: this.items.map(o => o.i), fl: this.flares.map(f => [f.id, r2(f.x), r2(f.z), r2(f.t)]),
       g: hid ? null : { x: r2(g.x), z: r2(g.z), yaw: r2(g.yaw), m: g.mode === 'search' && g.here ? 'listen' : g.mode, tg: g.target },
       p: [...this.players.values()].map(p => ({ id: p.id, n: p.name, s: p.slot, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pt: r2(p.pitch), l: p.lantern ? 1 : 0, sp: p.sprint ? 1 : 0, cr: p.crouch ? 1 : 0, mv: p.moving ? 1 : 0, d: Math.round(p.dread), st: p.state, b: Math.ceil(p.bleed), ...this.hideState(p), rv: r2(p.revive), k: p.kill > 0 ? 1 : 0, f: p.flares, sn: Math.ceil(p.stone) })),
     };
   }
 }
 Object.assign(Sim.prototype, hiding); Object.defineProperty(Sim.prototype, 'HIDES', { get: () => HIDES });
+tellTales(Sim.prototype);
