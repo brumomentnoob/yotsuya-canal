@@ -134,6 +134,31 @@ export function makeLens(ghost) {
   const root = new THREE.Group(), hair = lensHair(), arm = G(root), h = ghost.spare(arm); root.visible = false; root.add(hair); arm.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = false; });
   return { root, hair, hand: arm, fingers: h.f };
 }
+/** Your own legs, seen when you look down: robe tucked up out of the wet, gaiters, tabi, wooden sandals. */
+export function makeLegs(T) {
+  const root = new THREE.Group(), cloth = fabric(T, 0x39465c), wrap = fabric(T, 0x23262e), tabi = fabric(T, 0xb4bcc6), wood = new THREE.MeshStandardMaterial({ map: T.beam.map, normalMap: T.beam.normalMap, roughness: .55, color: 0x9c8468 }), thong = new THREE.MeshStandardMaterial({ color: 0x5a1512, roughness: .7 }), skin = new THREE.MeshPhysicalMaterial({ color: 0x857062, roughness: .6 });
+  root.rotation.order = 'YXZ'; const legs = [-1, 1].map(s => {
+    const h = G(root, s * .095, .8, -.05), k = G(h, 0, -.38, .03); limb(h, cloth, .074, .06, .34); limb(h, skin, .056, .05, .39); add(k, new THREE.SphereGeometry(.053, 14, 10), skin); limb(k, wrap, .047, .033, .34); for (const y of [-.07, -.2, -.3]) { const c = new THREE.TorusGeometry(.05 + y * .035, .0045, 5, 18); c.rotateX(Math.PI / 2); add(k, c, thong, 0, y, 0); }
+    const a = G(k, 0, -.345, .03), f = new THREE.SphereGeometry(1, 20, 14), p = f.attributes.position; // a split-toed sock
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), toe = Math.max(0, z), cut = z > .45 ? Math.exp(-((x + s * .28) ** 2) * 160) * (z - .45) * 1.1 : 0; p.setXYZ(i, x * (.036 + toe * .012), y * (.044 - toe * .02) * (1 - cut * .8) + (z < 0 ? .012 : 0), z * .118 - cut * .03); } f.computeVertexNormals(); add(a, f, tabi, 0, 0, .062); limb(a, tabi, .038, .036, .06).position.y = .055;
+    const b = new THREE.BoxGeometry(.098, .02, .255, 3, 1, 8), q = b.attributes.position; for (let i = 0; i < q.count; i++) { const e = Math.abs(q.getZ(i)) / .1275; q.setX(i, q.getX(i) * (1 - e ** 6 * .28)); } b.computeVertexNormals(); add(a, b, wood, 0, -.034, .066); for (const z of [.095, -.025]) add(a, new THREE.BoxGeometry(.092, .04, .02), wood, 0, -.06, z);
+    for (const e of [-1, 1]) { const c = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-s * .012, -.018, .15), new THREE.Vector3(e * .024, .03, .108), new THREE.Vector3(e * .046, -.018, .035)]), 10, .0062, 6); add(a, c, thong); }
+    return { h, k, a };
+  });
+  add(root, drape(.46, [[0, .168], [.4, .188], [1, .2]], { folds: 9, depth: .1, flat: .68, seed: 2, rows: 16, seg: 72 }), cloth, 0, .84, -.13); const lap = new THREE.SphereGeometry(.17, 28, 12, 0, 6.2832, 0, 1.5); lap.scale(.94, .4, .66); add(root, lap, cloth, 0, 1.04, -.145); const shut = new THREE.CylinderGeometry(.176, .176, .012, 32); shut.scale(1, 1, .72); add(root, shut, cloth, 0, .99, -.13); const obi = new THREE.CylinderGeometry(.166, .172, .09, 32, 1, true); obi.scale(1, 1, .72); add(root, obi, wrap, 0, 1.03, -.13);
+  // the lantern hangs a hand's breadth from your hip: let cloth that close soak up the glare instead of burning white
+  for (const m of [cloth, wrap, tabi, wood, thong, skin]) { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight*=.22/(1.+max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b))*.35);\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'near'; }
+  squash(root); root.traverse(o => { if (o.isMesh) o.castShadow = false; }); let amp = 0, side = 0, fwd = 1;
+  return {
+    root,
+    /** phase: the same one that makes your view bob. f, r: how much of the movement is forwards and to the right. */
+    update(dt, phase, speed, f, r) {
+      const e = Math.min(1, dt * 9); amp += (Math.min(1, speed / 2.2) - amp) * e; fwd += (f - fwd) * e; side += (r - side) * e; const run = Math.max(0, Math.min(1, (speed - 2.6) / 1.6)), ph = phase + Math.PI / 2;
+      legs.forEach((l, i) => { const a = ph + i * Math.PI, sw = Math.sin(a), lift = Math.max(0, Math.cos(a)) * amp; l.h.rotation.x = -.13 - (sw * (.4 + run * .2) * fwd + lift * .28) * amp; l.h.rotation.z = -sw * .2 * side * amp; l.k.rotation.x = .03 + lift * (.62 + run * .5); l.a.rotation.x = -(l.h.rotation.x + l.k.rotation.x) * .8 - Math.max(0, sw) * .12 * amp * fwd; });
+      root.position.y += Math.abs(Math.sin(phase)) * .02 * amp;
+    },
+  };
+}
 /** Your own sleeve, hand, pole and lantern. Rides the camera with spring inertia. */
 export function makeHands(T) {
   const root = new THREE.Group(), skin = new THREE.MeshPhysicalMaterial({ color: 0x7a5540, roughness: .72, sheen: .4, sheenColor: new THREE.Color(.5, .2, .1), emissive: 0x6b3a20, emissiveIntensity: .12 }), wood = new THREE.MeshStandardMaterial({ map: T.beam.map, normalMap: T.beam.normalMap, roughness: .5 }), cl = fabric(T, 0x39465c, { sheen: 0, normalScale: new THREE.Vector2(.25, .25), roughness: 1, roughnessMap: null, emissive: 0x4a4038, emissiveMap: T.cloth.map, emissiveIntensity: .8 }), g = G(root, .27, -.215, -.42);

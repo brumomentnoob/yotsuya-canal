@@ -6,6 +6,7 @@ import { buildManor } from './manor.js';
 import { newStage, freeStage } from './stage.js';
 import { FLOOD, HEIRLOOMS, wade } from '../../shared/flood.js';
 import { makeSky, makeMist, makeWisps, makeParticles, FOG, MOON_DIR, L, LIGHTS, WAKE } from './fx.js';
+import { makeSpray, ripple, waterAt } from './water.js';
 import { Post } from './post.js';
 import { Sound } from './audio.js';
 import { Scares } from './scares.js';
@@ -42,6 +43,7 @@ const me = { x: 24, z: 33, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, stamina: 1, win
 const fx = { dread: 0, near: 0, glitch: 0, blur: 1, trail: 0, flash: 0, eye: 1 };
 let mode = 'boot', snap = null, buf = [], shake = 0, scare = 0, beto = null, burnAge = 99, time = 0, sendIn = 0, sayT = 0, marks = [], frames = [], spect = 0, endT = 0, glitchT = 0, lastMoonX = 1e9, shadowTick = 0, doorSound = 0;
 
+let legs, spray, bodyYaw = 0, herX = 0, herZ = 0; // your own lower half, and the water it kicks up
 let cine = null, lensKit = null, myDrop = null, deadT = 0, ownEnd = false; const kills = new Map(), RIMC = new THREE.Color(0xff5a2a), HOMEC = new THREE.Color(0xffb271); // cine: what is being done to you; kills: what you can see being done to others
 const scares = new Scares({ me, sound, calm: () => opt.calm, stand: (x, z) => canStand(tileAt(x, z), false), sees: (x, z) => lineOfSight(me.x, me.z, x, z), water: (x, z) => tileAt(x, z) === '~' || (world?.ch === 2 && tileAt(x, z) === ','), face: t => { scare = t; glitchT = .4; shake = opt.calm ? 0 : .8; ghost.strike(); }, kinds: ['rush', 'behind', 'dark', 'canal'], whisper: p => sound.croak({ ...p, y: 1.6 }, 22) });
 
@@ -79,11 +81,11 @@ async function boot() {
   for (let i = 0; i < 5; i++) { const p = new THREE.PointLight(0xff9446, 0, 11, 1.8); pool.push(p); scene.add(p); }
   A = await figures; tell(k += .05, 'Raising the houses'); await breathe(); setWorld(chap);
   tell(k += .12, 'She is waking'); await breathe(); ghost = A.makeOnryo(T, quality()); scene.add(ghost.root, ghost.R.light); // her light stays in the scene at zero, because adding or removing a light recompiles every shader
-  hands = A.makeHands(T); cam.add(hands.root); hands.root.visible = false; lensKit = A.makeLens(ghost); cam.add(lensKit.root); myDrop = makeDrop(); peek = makePeek(scene);
+  hands = A.makeHands(T); cam.add(hands.root); hands.root.visible = false; legs = A.makeLegs(T); legs.root.visible = false; scene.add(legs.root); spray = makeSpray(scene); lensKit = A.makeLens(ghost); cam.add(lensKit.root); myDrop = makeDrop(); peek = makePeek(scene);
   post = new Post(renderer); applyQuality(); addEventListener('resize', resize); window.visualViewport?.addEventListener('resize', resize);
   tell(k += .1, 'Waiting for the rain'); await breathe(); const k0 = k, compiled = shaders(q => tell(Math.max(k, k0 + q * .33))); await pictures; await compiled; warmUp(); performance.mark('scene');
   $('load').hidden = true; document.body.classList.remove('boot'); if (mode === 'title') showFigure(); lastT = performance.now(); built = true; renderer.setAnimationLoop(frame); ready(); if (!__STANDALONE__ && import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() => {});
-  if (import.meta.env.DEV || location.search.includes('debug')) window.__yc = { me, fx, scene, cam, lamp, moon, get world() { return world; }, setWorld: pickWorld, ghost, get net() { return net; }, get snap() { return snap; }, get mode() { return mode; }, set: o => { opt.q = o; applyQuality(); }, renderer, frame, frames, post, mates, scares, sound, kills, get cine() { return cine; }, get built() { return built; }, get lit() { return lit; }, recover, get myDrop() { return myDrop; }, scareNow: () => { scare = 1.5; } };
+  if (import.meta.env.DEV || location.search.includes('debug')) window.__yc = { me, fx, scene, cam, lamp, moon, get world() { return world; }, setWorld: pickWorld, ghost, get net() { return net; }, get snap() { return snap; }, get mode() { return mode; }, set: o => { opt.q = o; applyQuality(); }, renderer, frame, frames, post, mates, scares, sound, kills, get cine() { return cine; }, get built() { return built; }, wet: (x, z) => ({ ...waterAt(world, T.noise, x, z) }), get lit() { return lit; }, recover, get myDrop() { return myDrop; }, scareNow: () => { scare = 1.5; } };
 }
 /** Ask for every shader at once and let the driver build them side by side, instead of stopping at each one. */
 async function shaders(tick) {
@@ -330,11 +332,21 @@ const V = new THREE.Vector3(), V2 = new THREE.Vector3(), RIM = { position: new T
 const SM = { a: null, b: null, k: 0 }; function sample(now) { // interpolate everyone else a moment in the past
   const t = now - (net?.solo ? 55 : 115); let a = buf[0], b = buf[buf.length - 1]; for (let i = 0; i < buf.length - 1; i++) if (buf[i].at <= t && buf[i + 1].at >= t) { a = buf[i]; b = buf[i + 1]; break; } if (t > b.at) a = b; const k = a === b ? 1 : clamp((t - a.at) / (b.at - a.at), 0, 1); SM.a = a; SM.b = b; SM.k = k; return SM;
 }
+/** A foot comes down. In water it throws drops, sends out a ring and is heard. foot: 1 left, -1 right. */
+function tread(pos, x, z, vx, vz, yaw, foot, run) {
+  const v = Math.hypot(vx, vz) || 1, fx2 = x + vx / v * .34 - Math.cos(yaw) * .095 * foot, fz = z + vz / v * .34 + Math.sin(yaw) * .095 * foot, w = waterAt(world, T.noise, fx2, fz); if (!w.k) return; const k = Math.min(1, w.k * (run ? 1.3 : .85));
+  spray.throw(fx2, w.y, fz, k, vx, vz, tier().parts); if (w.k > .3) { ripple(fx2, fz, k); sound.slosh(pos, !pos, k, run); } if (w.deep > .2) sound.wade(pos, !pos, Math.min(1, w.deep));
+}
+/** Your own legs, only while they are yours to use and you are looking low enough to see them. */
+function drawLegs(dt, playing) {
+  const on = playing && !cine && scare <= 0 && me.hide < 0 && me.state === 'up' && me.fall < .3, r = legs.root, d = wrap(me.yaw - bodyYaw); bodyYaw = on ? wrap(bodyYaw + (Math.abs(d) > 1 ? d - Math.sign(d) : 0) + (me.speed > .3 ? wrap(me.yaw - bodyYaw) * Math.min(1, dt * 10) : 0)) : me.yaw;
+  r.visible = on && me.pitch < -.12; if (!r.visible) return; const s = Math.sin(me.yaw), c = Math.cos(me.yaw), v = Math.max(.6, Math.hypot(me.vx, me.vz)); r.position.set(me.x + s * .06, me.y, me.z + c * .06); r.rotation.y = bodyYaw + Math.PI; legs.update(dt, me.bob, me.speed, -(me.vx * s + me.vz * c) / v, (me.vx * c - me.vz * s) / v);
+}
 function movePlayer(dt) {
   const i = input.read(), fear = fx.dread; let dyaw = i.dx, dpitch = i.dy; if (mode !== 'play') dyaw = dpitch = 0; if (scare > 0 || cine) dyaw = dpitch = 0; me.yaw = wrap(me.yaw + dyaw); const p0 = me.pitch; me.pitch = clamp(me.pitch + dpitch, -1.45, 1.45);
   let ax = 0, az = 0, run = false; if (mode === 'play' && (me.state === 'up' || me.state === 'down' && !me.held) && scare <= 0 && me.hide < 0 && !cine) { run = me.state === 'up' && i.run && !me.winded && i.y < .3 && Math.hypot(i.x, i.y) > .5; const v = me.state !== 'up' ? RULES.crawl : run ? RULES.sprint : RULES.walk * (i.y > .3 ? .8 : 1), s = Math.sin(me.yaw), c = Math.cos(me.yaw), W = world.ch === 2 && snap ? wade(me.x, me.z, snap.w) : 1; me.wading = W < .97 ? 1 - W : 0; ax = (i.x * c + i.y * s) * v * W; az = (-i.x * s + i.y * c) * v * W; }
   me.stamina = clamp(me.stamina + (run ? -dt / 5.2 : dt / (me.speed < .3 ? 5 : 8)), 0, 1); if (me.stamina <= 0) me.winded = true; else if (me.stamina > .35) me.winded = false; const acc = Math.hypot(me.vx, me.vz); me.vx = damp(me.vx, ax, 9, dt); me.vz = damp(me.vz, az, 9, dt); const ox = me.x, oz = me.z; if (me.hide >= 0) me.vx = me.vz = 0; else [me.x, me.z] = resolve(me.x + me.vx * dt, me.z + me.vz * dt, RULES.radius, !!snap?.open);
-  const real = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, .001); me.speed = damp(me.speed, real, 12, dt); me.run = run && real > 2.6; me.step += real * dt; const stride = me.run ? 1.15 : .78; if (me.step > stride) { me.step -= stride; me.foot = -(me.foot || 1); if (me.state === 'up') { sound.step(null, me.x, me.z, me.run, true); if (world.ch === 2 && world.water > floorY(me.x, me.z)) sound.wade(null, true, me.wading || 0); if (Math.random() < .5) sound.rustle(null, true); } else sound.rustle(null); } me.bob = (me.step / stride + (me.foot > 0 ? 1 : 0)) * Math.PI;
+  const real = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, .001); me.speed = damp(me.speed, real, 12, dt); me.run = run && real > 2.6; me.step += real * dt; const stride = me.run ? 1.15 : .78; if (me.step > stride) { me.step -= stride; me.foot = -(me.foot || 1); if (me.state === 'up') { sound.step(null, me.x, me.z, me.run, true); tread(null, me.x, me.z, me.vx, me.vz, me.yaw, me.foot, me.run); if (Math.random() < .5) sound.rustle(null, true); } else sound.rustle(null); } me.bob = (me.step / stride + (me.foot > 0 ? 1 : 0)) * Math.PI;
   me.y = damp(me.y, floorY(me.x, me.z), 14, dt); me.dyaw = dyaw; me.dpitch = me.pitch - p0; me.accel = (Math.hypot(me.vx, me.vz) - acc) / Math.max(dt, .004) * .05; me.fall = damp(me.fall, me.state === 'up' ? 0 : 1, 4, dt);
   me.moving = real > .5; if (net?.solo && (sendIn -= dt) <= 0 && (mode === 'play' || mode === 'pause')) { sendIn = 1 / 20; sendMe(); }
   void fear;
@@ -364,7 +376,7 @@ function step(dt, now, real = dt) {
   let g = null; const R = ghost.root; if (playing && buf.length) { const { a, b, k } = sample(now); if (snap.g && b.g) { const f = a.g || b.g, jump = Math.hypot(b.g.x - f.x, b.g.z - f.z) > 3; g = { x: jump ? b.g.x : lerp(f.x, b.g.x, k), z: jump ? b.g.z : lerp(f.z, b.g.z, k), yaw: b.g.yaw, mode: { search: 'roam', listen: 'scare' }[b.g.m] || b.g.m, tg: b.g.tg }; if (jump || !R.visible) { glitchT = Math.max(glitchT, .2); R.position.set(g.x, R.position.y, g.z); R.rotation.y = g.yaw; } }
     // teammates
     for (const p of b.p) { const m = mates.get(p.id); if (!m) continue; const f = a.p.find(q => q.id === p.id) || p, x = lerp(f.x, p.x, k), z = lerp(f.z, p.z, k), sp = Math.hypot(x - m.x, z - m.z) / dt; m.speed = damp(m.speed, Math.min(sp, 5), 10, dt); m.x = x; m.z = z; m.yaw += wrap(p.yaw - m.yaw) * Math.min(1, dt * 12); m.pitch = damp(m.pitch, p.pt, 12, dt); m.st = p.st; const r = m.a.root; r.visible = p.st !== 'taken' && p.h < 0; m.a.R.lantern.visible = !m.drop.on; { const K = kills.get(p.id), sink = K?.ev.type === 'player_killed' ? Math.max(0, K.t - 2) * .6 : 0; r.position.set(x, floorY(x, z) - sink, z); } r.rotation.y = m.yaw + Math.PI; const on = m.a.update(dt, time + p.s * 9, { speed: m.speed, pitch: m.pitch, lantern: !!p.l && !m.drop.on && p.h < 0, state: poseOf(p) }), fl = m.drop.on ? m.drop.glow : on * (.88 + .12 * Math.sin(time * 10 + p.s * 3) * Math.sin(time * 6.7)), l = m.drop.on ? lightOf(m.drop) : m.a.lampPos; m.at.copy(l); m.on = fl;
-      m.step += m.speed * dt; const st = p.sp ? 1.15 : .78; if (m.step > st) { m.step = 0; if (p.st === 'up') { sound.step({ x, y: .1, z }, x, z, p.sp); sound.rustle({ x, y: 1, z }); } } const vc = sound.voices.get(p.id); if (vc) sound.place(vc.p, x, 1.5, z); } }
+      m.step += m.speed * dt; const st = p.sp ? 1.15 : .78; if (m.step > st) { m.step = 0; if (p.st === 'up') { sound.step({ x, y: .1, z }, x, z, p.sp); sound.rustle({ x, y: 1, z }); m.foot = -(m.foot || 1); tread({ x, y: .1, z }, x, z, -Math.sin(m.yaw) * m.speed, -Math.cos(m.yaw) * m.speed, m.yaw, m.foot, p.sp); } } const vc = sound.voices.get(p.id); if (vc) sound.place(vc.p, x, 1.5, z); } }
   const TT = TITLE[world.ch]; if (mode === 'title') g = { x: TT.her[0] + Math.sin(time * .07) * .1, z: TT.her[1], yaw: TT.her[2], mode: 'stalk' };
   let gd = g ? Math.hypot(g.x - me.x, g.z - me.z) : 99; R.visible = !!g; if (g) { const wet = tileAt(g.x, g.z) === '~'; if (emergeT > 0) { if (emergeT === 1.6 && emergeY < 0) R.position.y = emergeY; emergeT -= dt; } R.position.set(g.x, damp(R.position.y, wet ? (world.ch === 2 ? -.62 : -.92) : floorY(g.x, g.z), emergeT > 0 ? 2.1 : 6, dt), g.z); R.rotation.y += wrap(g.yaw - R.rotation.y) * Math.min(1, dt * 7); }
   const seen = scares.update(dt, mode === 'play' && opt.jumps && me.state === 'up' && !cine && me.hide < 0 && scare <= 0 && gd > 13 && g?.mode !== 'hunt'); if (seen) { g = { x: seen.x, z: seen.z, yaw: seen.yaw, mode: seen.bare ? 'scare' : 'hunt' }; if (seen.bare) ghost.st.pose = 1; gd = Math.hypot(g.x - me.x, g.z - me.z); R.visible = true; R.position.set(g.x, (seen.water ? 0 : floorY(g.x, g.z)) + seen.lift, g.z); R.rotation.y = g.yaw; }
@@ -383,6 +395,7 @@ function step(dt, now, real = dt) {
   if (scare > 0) { const k = scare, y = cam.rotation.y; V.set(-Math.sin(y), 0, -Math.cos(y)); cam.rotation.x = damp(cam.rotation.x, 0, 20, .05); cam.rotation.z = 0; cam.position.y = me.y + 1.5; const ds = .74 + Math.max(0, k - 1.1) * 1.2; R.visible = true; R.position.set(cam.position.x + V.x * ds, me.y - .16, cam.position.z + V.z * ds); R.rotation.y = y; }
   if (mode === 'title') ghost.R.light.distance = 9;
   if (cine) cine.stage(R);
+  drawLegs(dt, playing); if (g && playing && Math.hypot(g.x - herX, g.z - herZ) > .55) { herX = g.x; herZ = g.z; if (gd < 16 && (tileAt(g.x, g.z) === '~' || waterAt(world, T.noise, g.x, g.z).k > .3)) ripple(g.x, g.z, .45); } // the water knows where she is
   ghost.update(dt, time, cine ? cine.p.mode : scare > 0 ? 'scare' : g?.mode, !!cine || scare > 0 || gd < 11 || mode === 'title');
   if (scare > 0) { const h = ghost.R.head; R.updateMatrixWorld(true); h.getWorldPosition(V2); V.multiplyScalar(.4 + Math.max(0, scare - 1.1) * 1.4).add(cam.position); R.position.add(V.sub(V2)); R.updateMatrixWorld(true); ghost.R.light.position.copy(cam.position).add(V2.set(.12, .22, 0)); } else ghost.R.light.position.set(R.position.x + Math.sin(R.rotation.y) * .5, R.position.y + 1.5, R.position.z + Math.cos(R.rotation.y) * .5);
   if (seen && gd < 2.2) ghost.R.light.position.copy(cam.position).add(V2.set(.1, .15, 0));

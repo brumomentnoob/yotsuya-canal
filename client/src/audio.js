@@ -69,6 +69,12 @@ export class Sound {
   }
   burst(pos) { if (!this.ctx) return; const t = this.ctx.currentTime, b = this.bus(pos, 1.5, .5); for (const d of [0, .05, .1, .16]) { this.noise(b, t + d, .09, .7, { f: 900 + R() * 1500, Q: .7 }); this.tone(b, 190 + R() * 120, t + d, .1, .5, { to: 70 }); } }
   wade(pos, own, k) { if (!this.ctx) return; const t = this.ctx.currentTime, b = this.bus(pos, (own ? .3 : .8) * (.5 + k), .3); this.noise(b, t, .26, .4, { f: 900, to: 380, Q: .8, atk: .03 }); for (let i = 0; i < 4; i++) this.tone(b, 420 + R() * 700, t + .05 + R() * .2, .05, .07, { to: 900 + R() * 600 }); }
+  /** A wooden sandal coming down in water. k: how much water. */
+  slosh(pos, own, k, run) {
+    if (!this.ctx) return; const t = this.ctx.currentTime + .004, b = this.bus(pos, (own ? .5 : 1.1) * (.35 + k * .8) * (run ? 1.35 : 1), .22), f = .85 + R() * .35;
+    this.noise(b, t, .05, .5, { f: 2100 * f, Q: .6 }); this.noise(b, t + .015, .2 + k * .12, .42, { f: 1250 * f, to: 420, Q: .7, atk: .012 }); this.noise(b, t + .12, .22, .1 * k, { type: 'highpass', f: 3200, atk: .04 });
+    for (let i = 0; i < 2 + k * 5; i++) this.tone(b, 480 + R() * 900, t + .04 + R() * .26, .04 + R() * .04, .075, { to: 1000 + R() * 900 });
+  }
   relic(pos) { if (!this.ctx) return; const t = this.ctx.currentTime, b = this.bus(pos, .6, .9); for (const [f, d] of [[1318, 0], [1976, .09], [988, .2]]) this.tone(b, f, t + d, 1.6, .16, { to: f * .995 }); }
   toll(pos) { if (!this.ctx) return; const t = this.ctx.currentTime, b = this.bus(pos, 3.4, 1.6); this.noise(b, t, .05, .5, { f: 420, Q: 1 }); for (const [m, a, d] of [[.5, .8, 12], [1, .8, 10], [1.19, .4, 7], [1.51, .3, 5], [2.01, .26, 4], [2.74, .16, 2.4], [4.1, .1, 1.2]]) this.tone(b, 98 * m, t, d, a * .42, { atk: .004 }); }
   unkill() { if (!this.ctx) return; const t = this.ctx.currentTime; this.killBus?.gain.setTargetAtTime(0, t, .05); this.ring?.gain.setTargetAtTime(0, t, .05); this.killBus = this.ring = null; this.muffle.frequency.cancelScheduledValues(t); this.muffle.frequency.setTargetAtTime(20000, t, .1); }

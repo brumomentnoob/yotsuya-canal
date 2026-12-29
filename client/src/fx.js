@@ -54,7 +54,7 @@ export function makeWisps(scene, spots) {
 // ---- particles: positions live entirely in the vertex shader ----
 const ROOF = 'uniform sampler2D uMap; uniform vec2 uMapSize; float roof(vec3 p){ return p.y<3.2?texture2D(uMap,p.xz/uMapSize).r:0.; }';
 const seeds = (n, k) => { const a = new Float32Array(n * k); for (let i = 0; i < a.length; i++) a[i] = Math.random(); return a; };
-const pointsMat = (vs, fs, extra = {}, add = true) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { ...U, ...L, uPx: PX, ...extra }, vertexShader: `attribute vec4 seed; uniform float uTime,uPx,uWater; uniform vec3 uCam; varying vec4 vC; ${LIGHT_GLSL} ${ROOF} ${vs}`, fragmentShader: `varying vec4 vC; uniform float uTime; ${fs}` });
+export const pointsMat = (vs, fs, extra = {}, add = true) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { ...U, ...L, uPx: PX, ...extra }, vertexShader: `attribute vec4 seed; uniform float uTime,uPx,uWater; uniform vec3 uCam; varying vec4 vC; ${LIGHT_GLSL} ${ROOF} ${vs}`, fragmentShader: `varying vec4 vC; uniform float uTime; ${fs}` });
 const PX = { value: 1 };
 const SOFT = 'void main(){ float d=length(gl_PointCoord-.5); float a=smoothstep(.5,.0,d); gl_FragColor=vec4(vC.rgb,vC.a*a*a); }';
 function points(scene, n, mat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('seed', new THREE.BufferAttribute(seeds(n, 4), 4)); const o = new THREE.Points(g, mat); o.frustumCulled = false; o.renderOrder = 6; scene.add(o); return o; }
