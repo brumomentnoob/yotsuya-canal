@@ -18,17 +18,17 @@ export class Sim {
     this.ch = chapter; useChapter(chapter);
     this.solo = solo; this.rng = seed; this.t = 0; this.phase = 'play'; this.players = new Map(); this.events = [];
     this.quiet = 0; this.last = {}; this.coins = 0; this.call = -1; this.taxi = false; this.items = []; this.env = { train: false, taxi: false, shut: 0, exit: false, lock: false }; if (chapter === 2) { this.night = this.freshNight(last); this.stockNight(last); } else this.stock(last);
-    this.laid = { it: this.items.filter(o => o.kind === 'coin' || o.kind === 'key').map(o => o.i), br: this.night?.site || [] }; // for the next match to avoid
+    this.laid = { it: this.items.filter(o => o.kind === 'coin' || o.kind === 'key').map(o => o.i), sw: this.items.filter(o => o.kind === 'candy' || o.kind === 'pomade').map(o => o.i), br: this.night?.site || [] }; // for the next match to avoid
     this.ghost = { x: 24, z: 20, yaw: 0, mode: 'dormant', timer: RULES.graceSeconds, target: null, path: [], repath: 0, lost: 0, ran: 0, lonely: 0, ask: null, bare: false };
   }
   /** Every place in a fresh order, the ones used last time at the very end. */
   mixed(n, last = []) { const a = Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return [...a.filter(i => !last.includes(i)), ...a.filter(i => last.includes(i))]; }
   stock(last) {
-    const left = this.mixed(SPOTS.length, last?.it).reverse();
+    const left = this.mixed(SPOTS.length, [...(last?.it || []), ...(last?.sw || [])]).reverse();
     // coins are spread across both sides of the line; sweets and pomade fill what is left
     const north = left.filter(i => SPOTS[i].z < 32), south = left.filter(i => SPOTS[i].z >= 32), take = (l, kind) => { const i = l.pop() ?? (l === north ? south : north).pop(); if (i !== undefined) this.items.push({ i, kind }); };
     take(south, 'coin'); take(south, 'coin'); take(north, 'coin'); take(north, 'coin'); take(north, 'coin');
-    for (const [l, k] of [[south, 'candy'], [north, 'candy'], [south, 'pomade'], [north, 'candy'], [south, 'candy'], [north, 'pomade'], [south, 'candy'], [north, 'candy']]) take(l, k);
+    for (const [l, k] of [[south, 'candy'], [north, 'candy'], [this.rand() < .5 ? south : north, 'pomade']]) take(l, k); // two sweets and one tin for everybody, all night
   }
   rand() { let t = this.rng = (this.rng + 0x6D2B79F5) >>> 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 2 ** 32; }
   emit(type, data = {}) { this.events.push({ type, ...data }); }
@@ -36,7 +36,7 @@ export class Sim {
 
   addPlayer(id, name, slot) {
     useChapter(this.ch);
-    this.players.set(id, { id, name, slot, x: this.env.lock ? 22.4 + slot * .5 : START.x - 1.8 + slot * 1.2, z: this.env.lock ? 31 : START.z, yaw: 0, pitch: 0, light: true, sprint: false, moving: false, hold: false, dread: 0, state: 'up', bleed: 0, revive: 0, lastIn: this.t, candy: 1, pomade: 0, chant: 0, chantT: 0, soso: 0, cool: 0, marked: 0, gaze: 0, ...freshHide() });
+    this.players.set(id, { id, name, slot, x: this.env.lock ? 22.4 + slot * .5 : START.x - 1.8 + slot * 1.2, z: this.env.lock ? 31 : START.z, yaw: 0, pitch: 0, light: true, sprint: false, moving: false, hold: false, dread: 0, state: 'up', bleed: 0, revive: 0, lastIn: this.t, candy: 0, pomade: 0, chant: 0, chantT: 0, soso: 0, cool: 0, marked: 0, gaze: 0, ...freshHide() });
   }
   removePlayer(id) { useChapter(this.ch); this.players.delete(id); if (this.ghost.target === id) this.wander(); }
   up() { return [...this.players.values()].filter(p => p.state === 'up'); }
@@ -65,7 +65,7 @@ export class Sim {
   use(p) {
     if (this.asking(p)) return; if (p.hide >= 0) return this.leaveHide(p);
     const i = this.items.findIndex(o => dist(SPOTS[o.i], p) < RULES.reach);
-    if (i >= 0) { const o = this.items.splice(i, 1)[0], s = SPOTS[o.i]; if (o.kind === 'coin' || o.kind === 'key') this.coins++; else p[o.kind] += o.kind === 'candy' ? 2 : 1; if (this.ghost.mode === 'dormant') this.ghost.timer = Math.min(this.ghost.timer, 7); this.emit('pickup', { id: p.id, kind: o.kind, x: s.x, z: s.z, coins: this.coins }); return; }
+    if (i >= 0) { const o = this.items.splice(i, 1)[0], s = SPOTS[o.i]; if (o.kind === 'coin' || o.kind === 'key') this.coins++; else p[o.kind]++; if (this.ghost.mode === 'dormant') this.ghost.timer = Math.min(this.ghost.timer, 7); this.emit('pickup', { id: p.id, kind: o.kind, x: s.x, z: s.z, coins: this.coins }); return; }
     if (this.ch === 2) { this.useNight(p) || this.tryHide(p); return; }
     if (dist(PHONE, p) < 2.1 && this.call < 0) {
       if (this.coins < COINS_NEEDED) return this.emit('tell', { id: p.id, msg: `The line is dead without ${COINS_NEEDED - this.coins} more ten-yen coins.` });

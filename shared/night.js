@@ -10,9 +10,9 @@ export const night = {
   /** last: where things lay in the match before this one, so they are somewhere else now. */
   freshNight(last) { const site = []; for (const i of this.mixed(BREAKERS.length, last?.br)) if (site.length < 3 && site.every(j => dist(BREAKERS[i], BREAKERS[j]) > 13)) site.push(i); for (const i of this.mixed(BREAKERS.length)) if (site.length < 3 && !site.includes(i)) site.push(i); return { site, on: site.map(() => false), door: FIRE.map(() => 0), rest: FIRE.map(() => 0), dark: 0, next: 40, cut: false, exit: false, hush: 0 }; },
   stockNight(last) {
-    const all = this.mixed(SPOTS.length, last?.it), take = ok => { const k = all.findIndex(ok); return k < 0 ? undefined : all.splice(k, 1)[0]; }, put = (i, kind) => { if (i !== undefined) this.items.push({ i, kind }); }, room = i => SPOTS[i].z < 32 && tileAt(SPOTS[i].x, SPOTS[i].z) === 'r';
+    const all = this.mixed(SPOTS.length, [...(last?.it || []), ...(last?.sw || [])]), take = ok => { const k = all.findIndex(ok); return k < 0 ? undefined : all.splice(k, 1)[0]; }, put = (i, kind) => { if (i !== undefined) this.items.push({ i, kind }); }, room = i => SPOTS[i].z < 32 && tileAt(SPOTS[i].x, SPOTS[i].z) === 'r';
     for (let k = 0; k < COINS_NEEDED; k++) put(take(i => room(i) && this.items.every(o => dist(SPOTS[o.i], SPOTS[i]) > 12)) ?? take(room), 'key'); // well apart, in the wards
-    for (const [k, kind] of ['candy', 'pomade', 'candy', 'candy', 'pomade', 'candy', 'candy'].entries()) put(take(i => k > 1 ? SPOTS[i].z < 32 : SPOTS[i].z > 38) ?? take(() => true), kind);
+    put(take(i => SPOTS[i].z > 38), 'candy'); put(take(i => SPOTS[i].z < 32), 'candy'); put(take(i => SPOTS[i].z < 32), 'pomade'); // one sweet down in the underpass, one in the clinic, and a single tin
   },
   /** The breakers in use tonight. */
   get brk() { return this.night.site.map(i => BREAKERS[i]); },
