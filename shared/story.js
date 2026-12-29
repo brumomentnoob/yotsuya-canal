@@ -18,7 +18,7 @@ export const STORY = {
   2: {
     kanji: '深夜診療所', place: 'Saeki Cosmetic Clinic', record: 'Patient record 0412',
     // from, to (seconds into the opening), words; anything after | is the translation
-    intro: [[0.4, 4.2, "Saeki Clinic closed in 1968, after one operation. Every night since, one lamp is on."], [4.4, 8.2, "The door locks behind visitors. Three keys and the power will open the fire escape."], [8.4, 12.0, "She hunts by light and noise. In a blackout, stand still."], [12.2, 16.2, "Shut the fire doors behind each other, not on each other."]],
+    intro: [[0.4, 3.3, "Saeki Clinic, 1968. One patient, one operation."], [3.5, 6.7, "佐伯先生、手術室へお急ぎください。|Dr. Saeki, please hurry to the operating theatre."], [11.2, 13.3, "It closed that night. Every night since, one lamp is on."], [13.6, 16.2, "Three keys and the power open the fire escape. She hunts by light and noise."]],
     relic: { take: 'Take the patient card', name: 'Patient card 0412', text: 'The real card. "Patient asked to stop. Continued." It has her name on it.', kind: 'card' },
     beats: [
       { on: (e, s) => e.type === 'pickup' && e.kind === 'key' && s.coins >= 1, from: 'A dictation tape', text: '"Patient 0412. She keeps asking for a mirror. I have had them all taken down."', fx: 'lamps' },

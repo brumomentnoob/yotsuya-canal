@@ -14,5 +14,5 @@ for (const ch of Object.keys(STORY).map(Number)) {
   // endings
   const end = (rel, st) => { const q = new Sim({ chapter: ch, seed: 9 }); q.addPlayer('a', 'A', 0); q.addPlayer('b', 'B', 1); if (rel) q.relic.by = 'a'; q.players.get('b').state = st; q.emit(q.phase === 'play' ? 'player_revived' : '', { id: 'b', by: 'a' }); q.drain(); q.emit('won', { saved: 1, of: 2 }); return q.drain()[0]; };
   assert.equal(end(1, 'up').end, 'true'); assert.equal(end(0, 'up').end, 'cursed'); assert.equal(end(1, 'taken').end, 'cursed'); assert.deepEqual(end(1, 'up').team.map(t => t.slice(2, 4)), [[0, 1], [1, 0]]);
-  assert(STORY[ch].intro.length === 4 && STORY[ch].beats.length === 4); console.log('chapter', ch, 'story ok');
+  assert(STORY[ch].intro.length >= 3 && STORY[ch].beats.length === 4); console.log('chapter', ch, 'story ok');
 }

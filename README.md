@@ -70,8 +70,8 @@ Push this folder to a GitHub repository, without `node_modules` and `dist`, and 
 
 ## The opening
 
-Chapter 1 opens on the last train: down the station stairs, the doors close, the train leaves you, and somebody crosses the far platform. Chapter 2 opens on the clinic corridor as before.
+Chapter 1 opens on the last train. Chapter 2 opens in 1968, on a stretcher: the corridor, the theatre lamp, her, and then the clinic as it stands now.
 
-- `client/src/cutscene.js` plays it, `client/src/reels.js` holds the shots, props and sound cues. The picture depends only on the time left, which every snapshot carries (`in`), so all players see the same second.
+- `client/src/cutscene.js` plays it, `client/src/reels.js` and the `reel-*.js` files beside it hold the shots, sets and sound cues, and `setkit.js` the tools for building a set that only exists for a few seconds. The picture depends only on the time left, which every snapshot carries (`in`), so all players see the same second.
 - Its last frame is the first frame of the game: same place, same direction, no loading. Somebody who joins with less than 3 seconds to go steps straight into the game.
 - `handOff()` in `main.js` is the one place that ends it. It restores position, view, field of view, blur and eyelids, and removes every prop, lamp and sound, whether it was skipped, finished or left.
