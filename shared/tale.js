@@ -2,7 +2,7 @@
 // It listens to what already happens in a night, so the rules themselves do not have to know there is a story.
 import { STORY, relicPlaces } from './story.js';
 
-export const INTRO = 16, LATE = 3; // seconds; whoever arrives with less than LATE to go steps straight into the night
+export const INTRO = 18, LATE = 3; // seconds; whoever arrives with less than LATE to go steps straight into the night
 const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), HERS = new Set(['revive', 'player_revived']);
 export const tale = {
   startTale(intro = 0, seed = 1, taken = []) {
