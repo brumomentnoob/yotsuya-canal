@@ -161,6 +161,13 @@ export function useChapter(n) {
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) if ('.rd=,eb'.includes(tile(cx, cz))) walkCells.push([cx, cz]);
     const h = c.hide; /* wardrobes indoors, great sake tubs outside */ c.HIDES = chooseHides({ cells: walkCells, centre, ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && cz > h.from && !(pass === 1 && tile(cx, cz) !== h.out), wall: (cx, cz) => tile(cx, cz) === '#', kind: (cx, cz) => tile(cx, cz) === 'r' ? 'closet' : 'tub', gap: h.gap, max: h.max,
       avoid: [...c.PROPS.map(([x, z, d = 1.5]) => ({ x, z, d })), ...OFUDA_CELLS.map((_, i) => ({ ...ofudaPose(i), d: 1.6 })), ...DOORS.map(d => ({ ...d, d: 1.75 })), { ...START, d: 5 }, { ...WELL, d: 2.6 }, { x: GATE_X, z: GATE_Z, d: 6 }] });
+    { // many more places to look, once the furniture has its own
+      const two = n === 2, list = c.OFUDA_CELLS = OFUDA_CELLS = [...OFUDA_CELLS], gap = two ? 2.6 : 4.2, far = (L, p, d) => L.every(q => Math.hypot(q.x - p.x, q.z - p.z) >= (q.d ?? d)), props = c.PROPS.map(([x, z, d = 1.5]) => ({ x, z, d })), was = list.map((_, i) => ofudaPose(i));
+      for (const [cx, cz] of [...walkCells].sort(([a, b], [e, d]) => (a * 37 + b * 91) % 101 - (e * 37 + d * 91) % 101)) {
+        if (list.length >= (two ? 28 : 44) || cz < 5 || tile(cx, cz) !== (two ? 'r' : '.') || !DIRS.some(([a, b]) => tile(cx + a, cz + b) === '#')) continue; list.push([cx, cz]); const p = ofudaPose(list.length - 1);
+        if (far(was, p, gap) && far(props, p, 1.5) && far(c.HIDES, p, 1.6) && far(DOORS, p, 1.75) && far([START, WELL], p, 4) && !(cz < 8 && Math.abs(p.x - GATE_X) < 5)) was.push(p); else list.pop();
+      }
+    }
     c.SOLID = [...c.PILLARS, ...c.HIDES, ...BRAZIERS, ...(BELL ? [BELL, ALTAR] : [])];
   }
   ({ MAP, W, H, GATE_Z, GATE_X, SEALS_NEEDED, START, WELL, PILLARS, DOORS, walkCells, OFUDA_CELLS, HIDES, BRAZIERS, BELL, ALTAR, SOLID } = c);

@@ -20,14 +20,14 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const r2 = v => Math.round(v * 100) / 100;
 
 export class Sim {
-  constructor({ solo = false, seed = (Math.random() * 2 ** 32) >>> 0, chapter = 1 } = {}) {
+  constructor({ solo = false, seed = (Math.random() * 2 ** 32) >>> 0, chapter = 1, last = null } = {}) {
     this.ch = chapter; useChapter(chapter);
     this.solo = solo; this.rng = seed; this.t = 0; this.phase = 'play';
     this.players = new Map(); this.events = [];
     this.quiet = 0; this.last = {}; // seconds until she may speak again, and what she said last
     this.held = 0; this.seals = 0; this.gateOpen = false;
     this.ofuda = []; if (chapter === 2) this.flood = this.freshFlood();
-    for (let i = 0; i < SEALS_NEEDED; i++) this.placeOfuda();
+    this.last4 = last; for (let i = 0; i < SEALS_NEEDED; i++) this.placeOfuda(); this.laid = { it: this.ofuda.map(o => o.i) }; // for the next match to avoid
     this.ghost = { x: 24, z: 28, yaw: 0, mode: 'dormant', timer: RULES.graceSeconds, target: null, path: [], repath: 0, notice: 0, calm: 0, lost: 0, lonely: 0 };
   }
   rand() { // mulberry32
@@ -37,17 +37,14 @@ export class Sim {
   }
   emit(type, data = {}) { this.events.push({ type, ...data }); }
   drain() { const e = this.events; this.events = []; return e; }
+  /** Somewhere nobody is, away from the others, and not where one lay in the match before. */
   placeOfuda() {
-    const used = this.ofuda.map(o => o.i);
-    let best = -1, score = -1;
-    for (let k = 0; k < 6; k++) { // best of a few random draws keeps them spread out
-      const i = Math.floor(this.rand() * OFUDA_CELLS.length);
-      if (used.includes(i)) continue;
-      const p = ofudaPose(i);
-      let s = Math.min(20, ...this.ofuda.map(o => dist(o, p)), ...[...this.players.values()].map(q => dist(q, p)));
+    const used = this.ofuda.map(o => o.i), old = this.last4?.it || [], kinds = this.ch === 2 ? used.map(i => i % 4) : [], all = OFUDA_CELLS.map((_, i) => i).filter(i => !used.includes(i)), fresh = all.filter(i => !old.includes(i) && !kinds.includes(i % 4)), pick = fresh.length ? fresh : all;
+    let best = pick[0], score = -1;
+    for (let k = 0; k < 3; k++) { // the best of a few random draws keeps them spread out
+      const i = pick[Math.floor(this.rand() * pick.length)], p = ofudaPose(i), s = Math.min(14, ...this.ofuda.map(o => dist(o, p)), ...[...this.players.values()].map(q => dist(q, p)));
       if (s > score) { score = s; best = i; }
     }
-    if (best < 0) best = OFUDA_CELLS.findIndex((_, i) => !used.includes(i));
     this.ofuda.push({ i: best, ...ofudaPose(best) });
   }
 
