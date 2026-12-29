@@ -4,7 +4,8 @@ export const relicPlaces = () => SPOTS.map(s => ({ x: s.x, z: s.z, y: floorY(s.x
 export const STORY = {
   1: {
     kanji: '口裂け女', place: 'Gifu, summer 1979', record: 'Police file 79-1206',
-    intro: ['Gifu, 1979. The schools send children home in groups, because of a woman in a gauze mask.', 'She asks if she is pretty. The answer is what she is waiting for.', 'You missed the last train. Five ten-yen coins will bring a taxi to the phone box up the hill.', 'Yes is wrong. No is worse. Say "so-so", then walk. Never let anyone wait for the taxi alone.'],
+    // from, to (seconds into the opening), words; anything after | is the translation
+    intro: [[0.3, 3.9, "Gifu, summer 1979. The last train home leaves in one minute."], [4.7, 8.0, "ドアが閉まります。ご注意ください。|The doors are closing. Please stand clear."], [8.6, 11.6, "Children here walk home in groups now, because of a woman in a gauze mask."], [12.0, 16.2, "If she asks whether she is pretty: never yes, never no. Say \"so-so\", and walk."]],
     relic: { take: 'Take the photograph', name: 'Her photograph', text: 'A young woman outside a clinic, laughing, no mask. On the back: "Before. I was, wasn\'t I?"', kind: 'photo' },
     beats: [
       { on: (e, s) => e.type === 'pickup' && e.kind === 'coin' && s.coins >= 1, from: 'A transistor radio', text: '"...seen again tonight, near the crossing. Police ask that you do not speak to her."', fx: 'lamps' },
@@ -16,7 +17,8 @@ export const STORY = {
   },
   2: {
     kanji: '深夜診療所', place: 'Saeki Cosmetic Clinic', record: 'Patient record 0412',
-    intro: ['Saeki Clinic closed in 1968, after one operation. Every night since, one lamp is on.', 'Dr Saeki cut a woman\'s face and wrote that the patient was satisfied.', 'The door locks behind visitors. Three keys and the power will open the fire escape.', 'She hunts by light and noise. In a blackout, stand still. Shut the fire doors behind each other, not on each other.'],
+    // from, to (seconds into the opening), words; anything after | is the translation
+    intro: [[0.4, 4.2, "Saeki Clinic closed in 1968, after one operation. Every night since, one lamp is on."], [4.4, 8.2, "The door locks behind visitors. Three keys and the power will open the fire escape."], [8.4, 12.0, "She hunts by light and noise. In a blackout, stand still."], [12.2, 16.2, "Shut the fire doors behind each other, not on each other."]],
     relic: { take: 'Take the patient card', name: 'Patient card 0412', text: 'The real card. "Patient asked to stop. Continued." It has her name on it.', kind: 'card' },
     beats: [
       { on: (e, s) => e.type === 'pickup' && e.kind === 'key' && s.coins >= 1, from: 'A dictation tape', text: '"Patient 0412. She keeps asking for a mirror. I have had them all taken down."', fx: 'lamps' },

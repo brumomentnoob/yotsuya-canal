@@ -2,7 +2,7 @@
 // It listens to what already happens in a night, so the rules themselves do not have to know there is a story.
 import { STORY, relicPlaces } from './story.js';
 
-export const INTRO = 15; // seconds, unless somebody skips it
+export const INTRO = 16, LATE = 3; // seconds; whoever arrives with less than LATE to go steps straight into the night
 const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), HERS = new Set(['revive', 'player_revived']);
 export const tale = {
   startTale(intro = 0, seed = 1, taken = []) {
@@ -11,10 +11,16 @@ export const tale = {
   },
   get story() { return STORY[this.ch || 1]; },
   relicAt() { return this.places[this.relic.i]; },
-  /** The host may skip for everybody; otherwise it takes all of you. */
-  skip(id, host = this.solo) { if (!(this.intro > 0) || !this.players.has(id)) return; this.votes.add(id); if (host || [...this.players.keys()].every(k => this.votes.has(k))) { this.intro = 0; this.emit('intro_end', { id, skipped: 1 }); } else this.emit('intro_vote', { id, n: this.votes.size, of: this.players.size }); },
+  /** The host may skip for everybody; otherwise it takes more than half of you. */
+  skip(id, host = this.solo) { if (!(this.intro > 0) || !this.players.has(id)) return; this.votes.add(id); if (host || this.agreed()) this.cut(id); else this.emit('intro_vote', { id, n: this.votes.size, of: this.players.size }); },
+  agreed() { let n = 0; for (const k of this.players.keys()) if (this.votes.has(k)) n++; return n * 2 > this.players.size; },
+  cut(id = null) { this.intro = 0; this.emit('intro_skip', { id }); },
   /** True while the opening plays and nothing else may move. */
-  opening(dt) { if (!(this.intro > 0)) return false; if ((this.intro -= dt) <= 0) { this.intro = 0; this.emit('intro_end', { skipped: 0 }); } return true; },
+  opening(dt) {
+    if (!(this.intro > 0)) return false; if (!this.told) { this.told = true; this.emit('intro_start', { of: this.players.size, t: this.intro }); }
+    if (this.votes.size && this.agreed()) { this.cut(); return true; } // somebody who had not voted may have left
+    if ((this.intro -= dt) <= 0) { this.intro = 0; this.emit('intro_complete'); } return true;
+  },
   takeRelic(p) { if (this.relic.by || near(this.relicAt(), p) > 1.8) return false; this.relic.by = p.id; const q = this.relicAt(); this.emit('relic', { id: p.id, x: q.x, z: q.z }); return true; },
   /** Everything the rules announce passes through here first. */
   tell(type, data) {

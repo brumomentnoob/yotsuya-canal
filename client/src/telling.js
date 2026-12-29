@@ -7,14 +7,14 @@ export class Telling {
   /** act: how to ask the rules for something. */
   constructor(act) {
     this.act = act; this.left = 0; this.on = false; this.noteT = 0; this.voted = false;
-    const b = this.box = el('div'); b.id = 'opening'; b.hidden = true; this.kanji = el('p', 'k'); this.kanji.lang = 'ja'; this.place = el('p', 'where'); this.lines = el('div', 'lines'); this.skip = el('button', '', 'Skip'); this.skip.id = 'skip'; this.wait = el('p', 'wait'); b.append(this.kanji, this.place, this.lines, this.skip, this.wait); document.body.append(b);
+    const b = this.box = el('div'); b.id = 'opening'; b.hidden = true; this.kanji = el('p', 'k'); this.kanji.lang = 'ja'; this.place = el('p', 'where'); this.lines = el('div', 'lines'); this.skip = el('button', '', 'Skip intro'); this.skip.id = 'skip'; this.wait = el('p', 'wait'); b.append(this.kanji, this.place, this.lines, this.skip, this.wait); document.body.append(b);
     const n = this.note = el('aside'); n.id = 'note'; n.setAttribute('aria-live', 'polite'); this.from = el('p', 'from'); this.text = el('p', 'text'); n.append(this.from, this.text); document.body.append(n);
     const go = e => { e.preventDefault(); e.stopPropagation(); this.vote(); }; this.skip.addEventListener('click', go); this.skip.addEventListener('touchend', go);
     addEventListener('keydown', e => { if (this.on && ['Enter', 'Space', 'Escape'].includes(e.code)) { e.preventDefault(); this.vote(); } }, true);
   }
   vote() { if (!this.on || this.voted) return; this.voted = true; this.skip.disabled = true; this.act('skip'); }
-  begin(ch, left) { this.story = STORY[ch] || STORY[1]; this.hush(); this.voted = false; this.skip.disabled = false; this.wait.textContent = ''; if (!(left > 0)) return this.end(); this.left = left; this.on = true; this.kanji.textContent = this.story.kanji; this.place.textContent = this.story.place; this.lines.textContent = ''; for (const t of this.story.intro) this.lines.append(el('p', '', t)); this.box.hidden = false; document.body.classList.add('opening'); }
-  end() { this.on = false; this.left = 0; this.box.hidden = true; document.body.classList.remove('opening'); }
+  begin(ch, left) { this.story = STORY[ch] || STORY[1]; this.hush(); this.voted = false; this.skip.disabled = false; this.wait.textContent = ''; if (!(left > 0)) return this.end(); this.left = left; this.on = true; this.kanji.textContent = this.story.kanji; this.place.textContent = this.story.place; this.lines.textContent = ''; for (const [, , t] of this.story.intro) { const [a, b] = t.split('|'), p = el('p', b ? 'two' : ''); if (b) { const j = el('span', 'ja', a); j.lang = 'ja'; p.append(j, b); } else p.textContent = a; this.lines.append(p); } this.box.hidden = false; document.body.classList.add('opening'); }
+  end() { const was = this.on; this.on = false; this.left = 0; this.box.hidden = true; document.body.classList.remove('opening', 'titled'); if (was) this.onEnd?.(); }
   hush() { this.noteT = 0; this.note.classList.remove('on'); }
   /** 0: somewhere else, looking on. 1: through your own eyes. -1: the night has begun. */
   get shot() { return !this.on ? -1 : this.left > INTRO * .3 ? 0 : 1; }
@@ -22,7 +22,7 @@ export class Telling {
   get wake() { return this.on ? Math.min(1, 1 - this.left / (INTRO * .3)) : 1; }
   say(from, text, s = 0) { this.from.textContent = from; this.text.textContent = text; this.note.classList.add('on'); this.noteT = s || 4.5 + text.length * .055; }
   update(dt, left) {
-    if (this.on) { this.left = left === undefined ? this.left - dt : Math.min(this.left - dt, left + .4); if (left === 0) this.end(); const k = (INTRO - this.left) / INTRO * 4.4; [...this.lines.children].forEach((e, i) => e.classList.toggle('on', k > i + .15)); }
+    if (this.on) { this.left = left === undefined ? this.left - dt : Math.min(this.left - dt, left + .4); if (left === 0) this.end(); const k = INTRO - this.left, L = this.story.intro; for (let i = 0; i < L.length; i++) this.lines.children[i].classList.toggle('on', k >= L[i][0] && k < L[i][1]); document.body.classList.toggle('titled', k > .2 && k < 4.4); }
     if (this.noteT > 0 && (this.noteT -= dt) <= 0) this.note.classList.remove('on');
   }
   /** Who came back, who was pulled up by whom, and what the file says now. */
