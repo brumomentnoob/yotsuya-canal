@@ -1,0 +1,63 @@
+# 杉澤村 Sugisawa Village
+
+A first-person co-op horror game for 1 to 4 players, in the browser on PC and phone. Four torn register pages and a shrine key are hidden in a village that was struck off every map. Find them, break the seal on the torii, and walk out before the man with the axe hears you.
+
+## Start it
+
+You need Node.js 20.19 or newer (https://nodejs.org). In this folder:
+
+    npm install
+    npm start
+
+Then open http://localhost:3000. If port 3000 is busy, on Windows PowerShell: `$env:PORT=3001; npm start`. On Mac or Linux: `PORT=3001 npm start`.
+
+## Play with a phone or a friend on the same Wi-Fi
+
+1. Run `npm start` on the PC. It prints an address under "Same Wi-Fi", for example http://192.168.1.20:3000.
+2. If Windows asks about the firewall, allow Node.js on private networks.
+3. Open that address on the phone. It must be on the same Wi-Fi, not mobile data.
+4. One person chooses "Play with friends" and reads out the 4-letter code. The others type it in and press Join.
+
+If the address does not show, run `ipconfig` (Windows) or `ifconfig` (Mac) and use the IPv4 address.
+Voice chat on phones needs a secure page: use `npm run start:https` and accept the certificate warning.
+
+## Controls
+
+| | PC | Phone |
+|---|---|---|
+| Walk, look | WASD or arrows, mouse | left thumb, drag on the right |
+| Run | Shift | push the stick past its ring, or Run |
+| Crouch | C | Crouch |
+| Lantern | F | Lantern |
+| Take, hide, revive (hold) | E | Use |
+| Throw a flare / a stone | Q / G | Flare / Stone |
+| Hold your breath while hidden | Space | Hold breath |
+| Quick calls | hold T, or 1 2 3 | Call |
+| Talk | hold V | Talk |
+
+## What is where
+
+    client/index.html        menus, HUD, touch buttons
+    client/src/main.js       game loop, camera, events, screens
+    client/src/world.js      road, torii, sign, houses, cedars, graves, bones
+    client/src/shapes.js     lofted shapes: skulls, ribs, axes, posts
+    client/src/recipes.js    procedural textures (made in background workers)
+    client/src/materials.js  wet wood, mud, puddles, frost, needle litter
+    client/src/killer.js     the axe-wielder    client/src/actors.js  players, hands, legs
+    client/src/kill.js       the kill scene     client/src/post.js    fog, grading, blur, grain
+    client/src/fx.js         sky, mist, snow, ash, breath
+    client/src/audio.js      every sound, synthesised
+    client/src/net.js        online and offline sessions
+    server/                  Express and Socket.IO rooms
+    shared/                  map and rules, used by both the server and solo play
+    test/                    `npm test`
+
+`npm run build:solo` makes `dist-solo/index.html`, one file for playing alone.
+
+## Checklist
+
+- [x] Textures are made once per visit, in workers, and shared by every match. `makeTextures` keeps them; nothing is made again on a restart.
+- [x] One shadow map, on your own lantern only (1024 High, smaller on Mobile). Moonlight, flares, other players and lamps cast none. Trees use plain stand-ins in it.
+- [x] The number of lights never changes during a match, so no shader is rebuilt when someone joins or a flare burns.
+- [x] `player_revived` runs `recover()`: clears the black and kanji overlays, restores FOV, exposure, vignette, colour fringe, lantern and input, and cancels the death timers.
+- [x] The server sends positions 20 times a second and players are smoothed between them.
