@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import data, { HEADER as K } from './oiwa.mesh.js';
 import { U } from './materials.js';
-import { bake, field, voronoi, draw } from './textures.js';
+import { draw } from './textures.js';
 
 const V3 = THREE.Vector3, G = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.order = 'YXZ'; parent.add(g); return g; };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, vec = a => `vec3(${a.map(v => v.toFixed(4)).join(',')})`;
@@ -37,15 +37,12 @@ function rig(parent, geo, mat, bones, y = 0) {
 // ---------- surfaces ----------
 let tex = null;
 function surfaces() {
-  if (tex) return tex; const n = 512, big = field(n, 4, 4, 4, 401), mid = field(n, 16, 16, 3, 402), fine = field(n, 128, 128, 1, 403), warp = field(n, 6, 6, 3, 404), w2 = field(n, 5, 5, 4, 405), pores = voronoi(n, 128, 128, 406), lines = voronoi(n, 58, 58, 407);
-  const skin = bake(n, 1.25, (u, v, i, o) => { // pores, the diamond creases between them, and veins just under the surface
-    const p = smooth(.34, .1, pores.f1[i]) * (.4 + pores.id[i] * .6), cr = smooth(.10, .0, lines.f2[i] - lines.f1[i]) * .5, vein = smooth(.016, .003, Math.abs(warp[i] - .5)) * smooth(.42, .56, w2[i]) + smooth(.009, .002, Math.abs(w2[i] - .47)) * .5, m = .84 + big[i] * .16 + (mid[i] - .5) * .16, k = 1 - p * .3 - cr * .16;
-    o.h = .5 + (mid[i] - .5) * .35 + (fine[i] - .5) * .10 - p * .22 - cr * .16 + vein * .07; o.r = m * k * (1 - vein * .34); o.g = m * k * (1 - vein * .22); o.b = m * k * (1 - vein * .04); o.a = 1; o.rough = .35 + mid[i] * .4 + p * .25; });
+  if (tex) return tex; 
   const hair = draw(1024, 512, (g, W, H) => { // four clumps of wet strands, each running down to nothing. r: which way a strand is facing, g: cover
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H); let r = 3; const R = () => (r = (r * 16807) % 2147483647) / 2147483647; g.lineCap = 'round'; const strand = (x0, x1, l, w, bend) => { const seg = 22; for (let k = 0; k < seg; k++) { const a = k / seg, b = (k + 1.15) / seg, X = t => x0 + (x1 - x0) * t * t * (3 - 2 * t) + Math.sin(t * 5 + bend) * 5 * t, ww = Math.max(.35, w * (1 - a * .82)); g.lineWidth = ww; g.strokeStyle = `rgb(${20 + bend * 37 | 0},255,0)`; g.beginPath(); g.moveTo(X(a), a * l); g.lineTo(X(b), Math.min(l, b * l)); g.stroke(); } };
     for (let c = 0; c < 4; c++) { const L = c * 256 + 24, w = 208, tips = [.2, .38, .55, .8].slice(0, 2 + c % 3).map(t => t + (R() - .5) * .1); for (let i = 0; i < 120; i++) { const u = R(), tip = tips[R() * tips.length | 0], out = R() < .14; strand(L + w * u, L + w * (out ? u * 1.0 : tip + (u - tip) * .16), H * (out ? .45 + R() * .5 : .74 + R() * .26), out ? 1.1 + R() * 1.2 : 1.7 + R() * 2.9, R() * 6.2); } }
   }, false); hair.anisotropy = 8;
-  return tex = { skin, hair };
+  return tex = { hair };
 }
 const VARY = 'varying vec3 vRP,vRN; varying vec4 vMa; varying vec2 vMb;', FRAME = `mat3 frameOf(vec3 e,vec3 n,vec2 uv){ vec3 q0=dFdx(e),q1=dFdy(e); vec2 s0=dFdx(uv),s1=dFdy(uv); vec3 a=cross(q1,n),b=cross(n,q0),t=a*s0.x+b*s1.x,w=a*s0.y+b*s1.y; float d=max(dot(t,t),dot(w,w)),k=d==0.?0.:inversesqrt(d); return mat3(t*k,w*k,n); }`;
 // thin places let light through and red comes round the edge of a shadow further than blue does. Then the brightest patches are eased down, so a lantern held to her cheek still shows bone.
@@ -102,7 +99,7 @@ const SHROUD = `
 
 /** level 2: desktop. 1: Mobile / Battery. 0: the lowest setting. Each keeps the sculpt and drops lighting terms. */
 function skinMaterials(T, level) {
-  const { skin } = surfaces(), rich = level > 1, base = { emissive: 0x141d20, emissiveIntensity: .13 }, mk = (o = {}) => rich ? new THREE.MeshPhysicalMaterial({ ...base, clearcoat: .8, clearcoatRoughness: .2, ...o }) : new THREE.MeshStandardMaterial({ ...base });
+  const skin = T.skin, rich = level > 1, base = { emissive: 0x141d20, emissiveIntensity: .13 }, mk = (o = {}) => rich ? new THREE.MeshPhysicalMaterial({ ...base, clearcoat: .8, clearcoatRoughness: .2, ...o }) : new THREE.MeshStandardMaterial({ ...base });
   const maps = t => ({ tMap: { value: t.map }, tNor: { value: t.normalMap } }), opt = t => ({ uniforms: maps(t), soak: level > 0, bump: level > 0, rich });
   const cloth = living(rich ? new THREE.MeshPhysicalMaterial({ ...base, clearcoat: .5, clearcoatRoughness: .35, side: THREE.DoubleSide }) : new THREE.MeshLambertMaterial({ ...base, side: THREE.DoubleSide }), 'oiwaCloth' + level, SHROUD, { ...opt(T.cloth), soak: false, rim: .7 });
   return { skin: living(mk(), 'oiwaSkin' + level, SKIN, opt(skin)), flesh: living(mk(), 'oiwaFlesh' + level, FLESH, opt(skin)), cloth };
@@ -156,18 +153,18 @@ function handOn(wrist, elbow, mats, side = 1) {
   return { h, f, mesh: rig(h, geo, mats.flesh, [elbow, h, ...f.flat()]) };
 }
 /** Skull to hem: the groups the poses move, and the meshes that follow them. */
-export function buildOiwa(T, root) {
-  const D = unpack(), sets = {}, level = q => q === 'high' || q === 'medium' ? 2 : q === 'low' ? 0 : 1, set = l => sets[l] ||= { ...skinMaterials(T, l), hair: hairMaterial(l, un) }; let now = 2;
-  const un = { uLag: { value: new V3() }, uPart: { value: 0 }, uUnder: { value: 0 }, uTurn: { value: new THREE.Matrix3() } }, R = {}, body = G(root), mats = set(2);
+export function buildOiwa(T, root, start = 'high') {
+  const D = unpack(), sets = {}, level = q => q === 'high' || q === 'medium' ? 2 : q === 'low' ? 0 : 1, set = l => sets[l] ||= { ...skinMaterials(T, l), hair: hairMaterial(l, un) }; let now = level(start); const low = now < 2 ? 1 : 0;
+  const un = { uLag: { value: new V3() }, uPart: { value: 0 }, uUnder: { value: 0 }, uTurn: { value: new THREE.Matrix3() } }, R = {}, body = G(root), mats = set(now);
   R.chest = G(body, 0, 1.2, 0); R.neck = G(R.chest, ...K.NECK); R.head = G(R.neck, ...K.HEAD.map((v, i) => v - K.NECK[i])); const jaw = R.jaw = G(R.head, ...K.HINGE);
   R.arms = [-1, 1].map(s => { const sh = G(R.chest, s * .16, .235, 0), el = G(sh, 0, -.27, 0), wr = G(el, 0, -.26, 0); sh.rotation.z = s * K.ARM; return { s, sh, el, wr }; });
   const [r, l] = R.arms, bust = rig(R.chest, skinned(D.bust, { ids: () => [0, 1, 2, 3], extra: (a, i) => a.map(c => c[i]) }), mats.skin, [R.chest, R.neck, R.head, jaw]), robe = rig(body, skinned(D.robe, { ids: (p, i) => [0, 1, p.id[0][i], p.id[1][i]], extra: (a, i) => [a[0][i], a[1][i], 0, 0] }), mats.cloth, [body, R.chest, r.sh, r.el, l.sh, l.el], 1.2);
   const hands = R.arms.map(a => { const h = handOn(a.wr, a.el, mats, a.s); a.f = h.f; return h.mesh; });
   R.eyes = K.EYE.map((e, i) => { const g = G(R.head, ...e), m = new THREE.Mesh(new THREE.SphereGeometry(K.ER, 32, 24), eyeMaterial(i === 0)); m.receiveShadow = true; g.add(m); return g; }); teeth(jaw, R.head);
-  R.hairG = G(R.head); R.hair = new THREE.Mesh(hairGeometry(false), mats.hair.m); R.hair.customDepthMaterial = mats.hair.depth; R.hair.customDistanceMaterial = mats.hair.far; R.hair.castShadow = true; R.hair.receiveShadow = true; R.hair.frustumCulled = false; R.hairG.add(R.hair); R.hair.renderOrder = -2; bust.renderOrder = -1; const geos = [R.hair.geometry, null];
+  R.hairG = G(R.head); R.hair = new THREE.Mesh(hairGeometry(!!low), mats.hair.m); R.hair.customDepthMaterial = mats.hair.depth; R.hair.customDistanceMaterial = mats.hair.far; R.hair.castShadow = true; R.hair.receiveShadow = true; R.hair.frustumCulled = false; R.hairG.add(R.hair); R.hair.renderOrder = -2; bust.renderOrder = -1; const geos = []; geos[low] = R.hair.geometry; if (low) for (const o of [bust, robe, ...hands]) o.geometry.setIndex(o.geometry.userData.lod[1]);
   Object.assign(R.hair.userData, { lag: un.uLag.value, part: un.uPart, under: un.uUnder, turn: un.uTurn, jaw: { get value() { return jaw.userData.k || 0; }, set value(v) { jaw.userData.k = v; jaw.rotation.x = Math.min(1.35, v) * .42; jaw.position.z = K.HINGE[2] - v * .004; } } });
   /** Fewer triangles, strands and lighting terms for phones; the same face. */
-  const quality = q => { const n = level(q); if (n === now) return false; now = n; const m = set(n), light = n < 2 ? 1 : 0; bust.material = m.skin; robe.material = m.cloth; hands.forEach(h => { h.material = m.flesh; }); extra.forEach(h => { h.material = m.flesh; h.geometry.setIndex(h.geometry.userData.lod[light]); }); for (const o of [bust, robe, ...hands]) o.geometry.setIndex(o.geometry.userData.lod[light]); R.hair.geometry = geos[light] ||= hairGeometry(true); R.hair.material = m.hair.m; R.hair.customDepthMaterial = m.hair.depth; R.hair.customDistanceMaterial = m.hair.far; return true; }, extra = [];
+  const quality = q => { const n = level(q); if (n === now) return false; now = n; const m = set(n), light = n < 2 ? 1 : 0; bust.material = m.skin; robe.material = m.cloth; hands.forEach(h => { h.material = m.flesh; }); extra.forEach(h => { h.material = m.flesh; h.geometry.setIndex(h.geometry.userData.lod[light]); }); for (const o of [bust, robe, ...hands]) o.geometry.setIndex(o.geometry.userData.lod[light]); R.hair.geometry = geos[light] ||= hairGeometry(!!light); R.hair.material = m.hair.m; R.hair.customDepthMaterial = m.hair.depth; R.hair.customDistanceMaterial = m.hair.far; return true; }, extra = [];
   return { R, body, quality, /** another of her hands, for the lens */ hand(parent) { const el = G(parent, 0, .26, 0), h = handOn(parent, el, set(now), 1); extra.push(h.mesh); h.mesh.geometry.setIndex(h.mesh.geometry.userData.lod[now < 2 ? 1 : 0]); return h; } };
 }
 /** Wet hair an inch from the glass. */

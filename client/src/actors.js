@@ -1,5 +1,6 @@
 // Articulated figures: the onryo, the hooded companions, and your own hand holding the lantern.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeChochin, setFlame } from './lantern.js';
 import { buildOiwa, lensHair } from './oiwa.js';
 
@@ -47,8 +48,9 @@ function faceGeo() { // a head sculpted by pushing a sphere about
   g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals(); return g;
 }
 
-export function makeOnryo(T) {
-  const root = new THREE.Group(), { R, body, quality, hand: spare } = buildOiwa(T, root), turn = new THREE.Matrix4(), tilt = new THREE.Euler(0, 0, 0, 'YXZ');
+const lag = new THREE.Vector3();
+export function makeOnryo(T, q) {
+  const root = new THREE.Group(), { R, body, quality, hand: spare } = buildOiwa(T, root, q), turn = new THREE.Matrix4(), tilt = new THREE.Euler(0, 0, 0, 'YXZ');
   R.light = new THREE.PointLight(0x7fb4c4, 0, 5, 2); R.light.position.set(0, 1.5, .5); root.add(R.light);
   root.visible = false; const st = { twitch: 0, tw: new THREE.Vector3(), lastX: 0, lastZ: 0, pose: 0 };
   return {
@@ -67,14 +69,35 @@ export function makeOnryo(T) {
       if (mode === 'scare') { R.head.rotation.x = -(body.rotation.x + R.chest.rotation.x + R.neck.rotation.x) - .06 + st.tw.x * .3; R.head.rotation.z = -.12 + st.tw.z * .4; tilt.set(-.12, 0, .06); } R.hair.userData.turn.value.setFromMatrix4(turn.makeRotationFromEuler(tilt)); // chin up, so you get all of her face
       for (const a of R.arms) { const o = a.s > 0 ? 1.3 : 0; a.sh.rotation.set(-.55 - h * .95 + s(1.2, o) * .08 + (a.s < 0 ? .12 : 0), 0, a.s * (.16 + s(.9, o) * .03)); a.el.rotation.set(-.75 + h * .35 + s(1.5, o) * .07, 0, 0); a.wr.rotation.set(1.15 - h * 1.0 + s(2.1, o) * .1, 0, a.s * .15); a.f.forEach(([p, q], i) => { const c = i === 4 ? .2 : .16 + h * .22 + Math.max(0, s(3.3, i + o)) * .3; p.rotation.x = c * (h > .5 ? -.7 : -.6); q.rotation.x = -c - .2; }); }
       const vx = (root.position.x - st.lastX) / Math.max(dt, .001), vz = (root.position.z - st.lastZ) / Math.max(dt, .001); st.lastX = root.position.x; st.lastZ = root.position.z;
-      const c = Math.cos(root.rotation.y), sn = Math.sin(root.rotation.y), lx = -(vx * c - vz * sn), lz = -(vx * sn + vz * c); R.hair.userData.lag.lerp(Math.hypot(vx, vz) > 18 ? new THREE.Vector3() : new THREE.Vector3(THREE.MathUtils.clamp(lx, -2, 2) * .06, 0, THREE.MathUtils.clamp(lz, -2, 2) * .06), Math.min(1, dt * 4));
+      const c = Math.cos(root.rotation.y), sn = Math.sin(root.rotation.y), lx = -(vx * c - vz * sn), lz = -(vx * sn + vz * c); if (Math.hypot(vx, vz) > 18) lag.set(0, 0, 0); else lag.set(THREE.MathUtils.clamp(lx, -2, 2) * .06, 0, THREE.MathUtils.clamp(lz, -2, 2) * .06); R.hair.userData.lag.lerp(lag, Math.min(1, dt * 4));
       R.light.intensity = mode === 'scare' ? .8 + s(23) * .3 : near ? .55 + s(9) * .15 : 0; for (const e of R.eyes) e.rotation.set(s(7) * .04, s(5) * .08, 0);
     },
   };
 }
 
 const CLOAKS = [0x2f3b52, 0x5a2f2a, 0x37452f, 0x4d4152];
-export function makeAvatar(T, slot) {
+/** One mesh for each joint and material instead of a hundred little ones: nothing between two joints ever moves on its own. keep: a part that must stay separate. */
+function squash(root, keep) {
+  const joints = []; root.updateMatrixWorld(true); root.traverse(o => { if (!o.isMesh) joints.push(o); });
+  const inside = o => { for (let p = o; p; p = p.parent) if (p === keep) return true; return false; };
+  for (const j of joints) {
+    if (inside(j)) continue; const by = new Map(); for (const m of j.children) if (m.isMesh && !m.children.length && !m.isInstancedMesh && !inside(m)) { const l = by.get(m.material); l ? l.push(m) : by.set(m.material, [m]); }
+    for (const [mat, list] of by) {
+      if (list.length < 2) continue; const names = Object.keys(list[0].geometry.attributes).filter(n => list.every(m => m.geometry.attributes[n]));
+      const g = mergeGeometries(list.map(m => { const s = m.geometry, c = new THREE.BufferGeometry(); for (const n of names) c.setAttribute(n, s.attributes[n].clone()); c.setIndex(s.index ? s.index.clone() : Array.from({ length: s.attributes.position.count }, (_, i) => i)); m.updateMatrix(); return c.applyMatrix4(m.matrix); })); if (!g) continue;
+      const o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; j.remove(...list); j.add(o);
+    }
+  }
+  root.traverse(o => { if (o.isMesh) { o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius * o.scale.x < .085) o.castShadow = false; } }); // buttons and fingers throw no shadow anyone would miss
+}
+/** Bend a hand once and for good, so its twenty small pieces can be joined. */
+const clench = (f, p0, q0) => { for (const [p, q] of f) { p.rotation.x = p0; q.rotation.x = q0; } };
+function fuse(wr, skin) { const L = []; wr.updateMatrixWorld(true); const inv = wr.matrixWorld.clone().invert(); wr.traverse(o => { if (o.isMesh && o.material === skin) L.push([o, inv.clone().multiply(o.matrixWorld)]); }); for (const [o, m] of L) { o.removeFromParent(); m.decompose(o.position, o.quaternion, o.scale); wr.add(o); } }
+
+const figures = new Map();
+/** Each cloak is built once and used again, match after match. */
+export function avatarOf(T, slot) { let a = figures.get(slot); if (!a) figures.set(slot, a = makeAvatar(T, slot)); return a; }
+function makeAvatar(T, slot) {
   const root = new THREE.Group(), body = G(root), R = {}, cloak = fabric(T, CLOAKS[slot]), dark = fabric(T, new THREE.Color(CLOAKS[slot]).multiplyScalar(.5)), skin = new THREE.MeshPhysicalMaterial({ color: 0xa87f63, roughness: .6, sheen: .3 }), wood = new THREE.MeshStandardMaterial({ map: T.beam.map, normalMap: T.beam.normalMap, roughness: .6 });
   R.legs = [-1, 1].map(s => { const h = G(body, s * .085, .72, 0); limb(h, dark, .07, .05, .36); const k = G(h, 0, -.36, 0); limb(k, dark, .05, .04, .28); const ft = add(k, new THREE.BoxGeometry(.085, .035, .24), wood, 0, -.32, .04); add(k, new THREE.BoxGeometry(.08, .05, .02), wood, 0, -.345, .09); add(k, new THREE.BoxGeometry(.08, .05, .02), wood, 0, -.345, -.02); const f = new THREE.SphereGeometry(1, 10, 8); f.scale(.036, .03, .1); add(k, f, fabric(T, 0x9a978c), 0, -.285, .045); return { h, k, ft }; });
   add(body, drape(.78, [[0, .17], [.3, .2], [1, .27]], { folds: 9, depth: .1, seed: slot }), cloak, 0, .66, 0);
@@ -90,6 +113,7 @@ export function makeAvatar(T, slot) {
   R.arms = [-1, 1].map(s => { const sh = G(R.chest, s * .175, .36, 0); add(sh, new THREE.SphereGeometry(.066, 20, 14), cloak, 0, -.016, 0); add(sh, drape(.3, [[0, .065], [1, .1]], { folds: 5, depth: .08, flat: .7, seed: s, rows: 8, seg: 32 }), cloak, 0, -.13, 0); const el = G(sh, 0, -.27, 0); add(el, new THREE.SphereGeometry(.07, 16, 12), cloak); add(el, drape(.24, [[0, .088], [1, .125]], { folds: 5, depth: .1, flat: .72, seed: s + 2, rows: 8, seg: 32 }), cloak, 0, -.09, -.02); limb(el, skin, .03, .022, .25); const wr = G(el, 0, -.25, 0), hh = hand(wr, skin, 1); return { s, sh, el, wr, f: hh.f }; });
   // lantern on its pole in the right hand (the avatar faces +z, so its right is -x)
   const A = R.arms[0], stick = G(A.wr, 0, -.07, 0); const st = new THREE.CylinderGeometry(.009, .012, .5, 8); st.rotateX(Math.PI / 2); add(stick, st, wood, 0, 0, .17); R.swing = G(stick, 0, 0, .4); const L = makeChochin('御用', { scale: .95 }); R.swing.add(L); R.lantern = L; R.stick = stick; L.traverse(o => { o.castShadow = false; });
+  clench(A.f, -1.1, -1.3); root.updateMatrixWorld(true); for (const q of R.arms) fuse(q.wr, skin); squash(root, L); L.traverse(o => { o.castShadow = false; });
   let ph = 0, down = 0, lamp = 1, vy = 0, sway = 0, lp = 0; const lampPos = new THREE.Vector3();
   return {
     root, R, lampPos,
@@ -99,7 +123,7 @@ export function makeAvatar(T, slot) {
       R.legs.forEach((l, i) => { const a = ph + i * Math.PI; l.h.rotation.x = -Math.sin(a) * (.42 + run * .3) * w; l.k.rotation.x = Math.max(0, Math.cos(a)) * (.6 + run * .6) * w; });
       R.chest.rotation.set(.05 + run * .22, Math.sin(ph) * .07 * w, 0); R.head.rotation.x = -s.pitch * .75 + Math.sin(time * 1.1) * .02 - down * .5;
       const [a, b] = R.arms; a.sh.rotation.set(-.75 + Math.sin(ph) * .08 * w - s.pitch * .3, 0, -.12); a.el.rotation.x = -.85; a.wr.rotation.x = 0; R.stick.rotation.x = 1.45 + s.pitch * .3 - down; b.sh.rotation.set(Math.sin(ph) * (.35 + run * .4) * w, 0, .14); b.el.rotation.x = -.25 - run * .8;
-      a.f.forEach(([p, q]) => { p.rotation.x = -1.1; q.rotation.x = -1.3; }); const f = Math.cos(ph) * w; vy += ((f - lp) * 6 - sway * 28 - vy * 2.4) * dt; lp = f; sway += vy * dt; R.swing.rotation.set(sway * .8 + Math.sin(time * 1.4) * .03, 0, sway * .5 + Math.sin(time * 1.1) * .04);
+      const f = Math.cos(ph) * w; vy += ((f - lp) * 6 - sway * 28 - vy * 2.4) * dt; lp = f; sway += vy * dt; R.swing.rotation.set(sway * .8 + Math.sin(time * 1.4) * .03, 0, sway * .5 + Math.sin(time * 1.1) * .04);
       lamp += ((s.lantern && s.state === 'up' ? 1 : 0) - lamp) * Math.min(1, dt * 9); setFlame(R.lantern, lamp); R.lantern.getWorldPosition(lampPos); lampPos.y -= .25; return lamp;
     },
   };

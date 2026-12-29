@@ -8,10 +8,10 @@
     "node": ">=20.19"
   },
   "scripts": {
-    "build": "vite build",
-    "prestart": "vite build",
+    "build": "vite build && node tools/pack.mjs",
+    "prestart": "npm run build",
     "start": "node server/index.js",
-    "prestart:https": "vite build",
+    "prestart:https": "npm run build",
     "start:https": "node server/index.js --https",
     "dev": "node server/dev.js",
     "build:solo": "vite build --mode standalone",
