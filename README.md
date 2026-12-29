@@ -120,8 +120,8 @@ The same rules file runs on the server and in solo mode. Clients predict their o
 
 ## The opening
 
-Both chapters open in a boat: hanging lanterns, a water gate that drops behind you, an oar that snaps, and you come round on the landing.
+Chapter 1: the sluice bursts, the canal takes the boat, and the door from the play (戸板返し) comes up and turns over. Chapter 2: the dam goes and you race the water to the manor gate.
 
-- `client/src/cutscene.js` plays it, `client/src/reels.js` holds the shots, props and sound cues. The picture depends only on the time left, which every snapshot carries (`in`), so all players see the same second.
+- `client/src/cutscene.js` plays it, `client/src/reels.js` and the `reel-*.js` files beside it hold the shots, sets and sound cues, and `setkit.js` the tools for building a set that only exists for a few seconds. The picture depends only on the time left, which every snapshot carries (`in`), so all players see the same second.
 - Its last frame is the first frame of the game: same place, same direction, no loading. Somebody who joins with less than 3 seconds to go steps straight into the game.
 - `handOff()` in `main.js` is the one place that ends it. It restores position, view, field of view, blur and eyelids, and removes every prop, lamp and sound, whether it was skipped, finished or left.

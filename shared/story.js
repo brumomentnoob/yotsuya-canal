@@ -5,7 +5,7 @@ export const STORY = {
   1: {
     kanji: '四谷怪談', place: 'Yotsuya, the canal quarter', record: 'Temple record',
     // from, to (seconds into the opening), words; anything after | is the translation
-    intro: [[0.4, 3.9, "Her husband wanted a richer wife. The cream he sent Oiwa was poison, and he put her in this canal."], [4.2, 7.9, "The neighbours pasted five ofuda over their shame. Tonight the rain has taken the paper down."], [11.4, 13.9, "The gate is shut behind you. Seal hers again."], [14.0, 16.2, "Do not hold her gaze. When she hunts, put out your light."]],
+    intro: [[0.4, 3.4, "Iemon poisoned Oiwa for a richer wife, nailed her to a door and gave her to this canal."], [10.6, 14.4, "この恨み、晴らさでおくべきか|This grudge: how could I leave it unpaid?"], [15.6, 18.2, "Five ofuda will seal her gate again. Do not hold her gaze."]],
     relic: { take: 'Take her comb', name: "Oiwa's comb", text: 'Her comb. The hair in the teeth is still wet. If it is buried at the temple, so is she.', kind: 'comb' },
     beats: [
       { on: (e, s) => e.type === 'pickup' && s.held + s.seals >= 1, from: 'On the back of the ofuda', text: '"We heard her asking for a mirror. All night. We closed the shutters."', fx: 'lamps' },
@@ -18,7 +18,7 @@ export const STORY = {
   2: {
     kanji: '沈む屋敷', place: 'The flooded shrine manor', record: 'Shrine record',
     // from, to (seconds into the opening), words; anything after | is the translation
-    intro: [[0.4, 3.9, "Iemon married again, into this house. On the wedding night he saw Oiwa under the veil, and used his sword."], [4.2, 7.9, "The family dammed the lake and gave her the house, with four of her things locked in it."], [11.4, 13.9, "The dam is failing. Burn what was hers at the altar."], [14.0, 16.2, "She comes up through the water. Listen before you wade."]],
+    intro: [[0.4, 2.7, "The family dammed the lake and gave Oiwa the house."], [2.9, 5.4, "堤が切れるぞ！走れ！|The dam is going! Run!"], [10.9, 13.0, "Four of her things are still locked inside."], [14.4, 18.2, "Burn them at the altar. She comes up through the water, so listen before you wade."]],
     relic: { take: "Take the husband's letter", name: "Iemon's confession", text: 'A letter in his hand. "I did it for a house with a garden." Somebody ought to read this out loud.', kind: 'letter' },
     beats: [
       { on: e => e.type === 'pickup', from: 'Scratched inside the lid', text: '"She sold her mother\'s things to pay for his medicine. He sold hers to pay for the wedding."', fx: 'lamps' },
