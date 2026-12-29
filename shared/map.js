@@ -1,7 +1,7 @@
 // The neighbourhood as a tile map. Shared by the server, solo play and the renderer.
 //   #  house lot   .  street   p  park   r  room   d  sliding door
 //   R  railway     =  level crossing     X  road that runs off into the fog
-//   s  stair       u  underpass  h  hallway  1 2 3  fire doors       (chapter two)
+//   s  stair       u  underpass  h  hallway  1 2 3  fire doors   D  the clinic's front door       (chapter two)
 import { chooseHides } from './spots.js';
 import { CLINIC } from './clinic.js';
 export const CELL = 2;
@@ -47,12 +47,12 @@ export const RAIL_Z0 = 30, RAIL_Z1 = 34;
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export const tile = (cx, cz) => (cz < 0 || cz >= H || cx < 0 || cx >= W) ? '#' : MAP[cz][cx];
 export const tileAt = (x, z) => tile(Math.floor(x / CELL), Math.floor(z / CELL));
-export const isRoom = t => t === 'r' || t === 'd' || t === 'u' || t === 'h' || t === '1' || t === '2' || t === '3';
+export const isRoom = t => t === 'r' || t === 'd' || t === 'D' || t === 'u' || t === 'h' || t === '1' || t === '2' || t === '3';
 export const isMass = t => t === '#' || (chapter !== 2 && isRoom(t));
-/** env: {train, taxi, shut, exit} says what is in the way right now; shut is a bit for each closed fire door */
+/** env: {train, taxi, shut, exit, lock} says what is in the way right now; shut is a bit for each closed fire door */
 const shut = (t, env) => t >= '1' && t <= '3' && !!((env?.shut || 0) >> (t - 1) & 1);
-export const canStand = (t, env) => t === '.' || t === 'p' || t === 'r' || t === 'd' || (t === '=' && !env?.train) || t === 's' || t === 'u' || t === 'h' || (t >= '1' && t <= '3' && !shut(t, env)) || (t === 'X' && chapter === 2 && !!env?.exit);
-const blocksSight = (t, env) => t === '#' || shut(t, env) || (t === 'X' && chapter === 2 && !env?.exit) || ((t === 'R' || t === '=') && env?.train);
+export const canStand = (t, env) => t === '.' || t === 'p' || t === 'r' || t === 'd' || t === 'D' || (t === '=' && !env?.train) || t === 's' || t === 'u' || t === 'h' || (t >= '1' && t <= '3' && !shut(t, env)) || (t === 'X' && chapter === 2 && !!env?.exit);
+const blocksSight = (t, env) => t === '#' || (t === 'D' && !!env?.lock) || shut(t, env) || (t === 'X' && chapter === 2 && !env?.exit) || ((t === 'R' || t === '=') && env?.train);
 export const centre = (cx, cz) => ({ x: (cx + .5) * CELL, z: (cz + .5) * CELL });
 
 /** Trains keep their own time: bells, then seven seconds of steel, every 80 seconds. */
@@ -66,11 +66,11 @@ export function trainAt(t) {
 const walls = (cx, cz) => DIRS.filter(([a, b]) => tile(cx + a, cz + b) === '#');
 const far = (list, p, d) => list.every(q => Math.hypot(q.x - p.x, q.z - p.z) >= d);
 /** Places something could have been left: dead ends and corners first. */
-function chooseSpots(taken, max, ok, clear) {
-  const out = []; for (const min of [3, 2, 1]) for (const [cx, cz] of walkCells) {
+function chooseSpots(taken, max, ok, clear, gap = 5.2, out = []) {
+  for (const min of [3, 2, 1]) for (const [cx, cz] of walkCells) {
     const t = tile(cx, cz), w = walls(cx, cz); if (w.length < min || t === 'd' || t === '=' || !ok(t, cx, cz) || out.length > max) continue;
     const c = centre(cx, cz), [dx, dz] = w[w.length - 1], p = { x: c.x + dx * .66, z: c.z + dz * .66, ry: Math.atan2(-dx, -dz), r: .24 };
-    if (far(out, p, 5.2) && far(taken, p, 1.5) && clear(cx, cz) && far(DOORS, p, 1.6)) out.push(p);
+    if (far(out, p, gap) && far(taken, p, 1.5) && clear(cx, cz) && far(DOORS, p, 1.6)) out.push(p);
   } return out;
 }
 const machine = ([cx, cz, dx, dz]) => ({ x: (cx + .5 + dx * .33) * CELL, z: (cz + .5 + dz * .33) * CELL, dx, dz, r: .46 }); // [cell x, cell z, wall side]
@@ -86,6 +86,7 @@ const town = {
     c.SPOTS = chooseSpots(P, 25, (t, cx, cz) => cz >= 4 && cz <= 28, (cx, cz) => !MCELL.has(cx + ',' + cz)); c.MACHINES = [[5, 3, 0, 1], [17, 14, 0, -1], [6, 17, 0, 1], [18, 17, 0, 1], [11, 30, 0, 1]].map(machine);
     c.HIDES = chooseHides({ cells: walkCells, centre, ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && cz > 3 && cz < 30 && !(pass === 1 && tile(cx, cz) !== '.'), wall: (cx, cz) => tile(cx, cz) === '#', kind: (cx, cz) => tile(cx, cz) === 'r' ? 'closet' : 'locker', gap: 6.5, max: 15,
       avoid: [...P.map(p => ({ ...p, d: 1.3 })), ...c.SPOTS.map(p => ({ ...p, d: 1.5 })), ...c.MACHINES.map(p => ({ ...p, d: 1.8 })), ...DOORS.map(d => ({ ...d, d: 1.75 })), ...[[6.45, 24.8], [44.6, 28.45], [28.6, 34.6], [18.6, 58.4], [9.5, 45.1], [29, 7.6]].map(([x, z]) => ({ x, z, d: 1.9 })), ...[[8, 9], [15, 9], [2, 14], [21, 17], [8, 22], [19, 23], [9, 29]].map(([a, b]) => ({ ...centre(a, b), d: 1.5 })), { ...PHONE, d: 4 }, { ...START, d: 5 }] });
+    { const q = [[6.45, 24.8], [44.6, 28.45], [28.6, 34.6], [18.6, 58.4], [9.5, 45.1], [29, 7.6]].map(([x, z]) => ({ x, z })), no = [...c.HIDES, ...c.MACHINES, ...q]; chooseSpots(P, 47, (t, cx, cz) => cz >= 4 && cz <= 28, (cx, cz) => !MCELL.has(cx + ',' + cz) && far(no, centre(cx, cz), 1.95) && far([PHONE], centre(cx, cz), 4), 3.4, c.SPOTS); } // more crates, once everything else has its place
     c.COLLIDERS = [...P, ...c.SPOTS, ...c.MACHINES, ...c.HIDES, PHONE];
   },
 };
@@ -96,6 +97,7 @@ const clinic = { ...CLINIC,
     c.SPOTS = chooseSpots(solid, 20, (t, cx, cz) => cz > 2 && cz < 28 && 'ruh.'.includes(t), (cx, cz) => far([EXAM], centre(cx, cz), 1.9) && far(c.MACHINES, centre(cx, cz), 1.6));
     c.HIDES = chooseHides({ cells: walkCells, centre, ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && !(pass === 1 && !'hu'.includes(tile(cx, cz))) && cz > 3, wall: (cx, cz) => tile(cx, cz) === '#', kind: () => 'locker', gap: 6, max: 15,
       avoid: [...c.SPOTS.map(p => ({ ...p, d: 1.5 })), ...solid.map(p => ({ ...p, d: p.d || 1.6 })), ...DOORS.map(d => ({ ...d, d: 1.75 })), { x: EXIT.x, z: EXIT.z, d: 3 }, { ...START, d: 5 }] });
+    for (const [on, max, gap] of [['r', 44, 2.1], ['uh', 50, 4]]) chooseSpots(solid, max, (t, cx, cz) => cz > 2 && cz < 28 && on.includes(t), (cx, cz) => far([EXAM], centre(cx, cz), 1.9) && far([...c.MACHINES, ...c.HIDES], centre(cx, cz), 1.75), gap, c.SPOTS); // more stands, once the lockers have their places
     c.COLLIDERS = [...c.SPOTS, ...c.MACHINES, ...c.HIDES, EXAM];
   },
 };
@@ -108,7 +110,7 @@ export function useChapter(n) {
     c = ready[n] = { ...(n === 2 ? clinic : town) }; ({ MAP, START, PHONE, TAXI, EXIT, EXAM } = c); W = c.W = MAP[0].length; H = c.H = MAP.length; DOORS = c.DOORS = []; walkCells = c.walkCells = [];
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       if (canStand(tile(cx, cz))) walkCells.push([cx, cz]);
-      if (tile(cx, cz) === 'd') { const [dx, dz] = DIRS.find(([a, b]) => n === 2 ? canStand(tile(cx + a, cz + b)) : tile(cx + a, cz + b) === '.'), o = n === 2 ? 0 : .5; DOORS.push({ cx, cz, dx, dz, x: (cx + .5 + dx * o) * CELL, z: (cz + .5 + dz * o) * CELL }); }
+      if (tile(cx, cz) === 'd' || tile(cx, cz) === 'D') { const [dx, dz] = DIRS.find(([a, b]) => n === 2 ? canStand(tile(cx + a, cz + b)) : tile(cx + a, cz + b) === '.'), o = n === 2 ? 0 : .5; DOORS.push({ main: tile(cx, cz) === 'D', cx, cz, dx, dz, x: (cx + .5 + dx * o) * CELL, z: (cz + .5 + dz * o) * CELL }); }
     }
     c.fill(c); c.CAR = [-1.6, -.5, .6, 1.6].map(d => ({ x: TAXI.x + d, z: TAXI.z, r: .92 }));
   }
@@ -121,6 +123,7 @@ export function floorY(x, z) { const t = tileAt(x, z); if (chapter === 2) { if (
 
 export function resolve(x, z, r, env) {
   for (let pass = 0; pass < 2; pass++) {
+    if (env?.lock) for (const d of DOORS) if (d.main && Math.abs(x - d.x) < 1.1 && Math.abs(z - d.z) < r + .2) z = d.z + (z < d.z ? -1 : 1) * (r + .2); // the front door is a leaf, not a whole cell
     const c0 = Math.floor((x - r) / CELL), c1 = Math.floor((x + r) / CELL), r0 = Math.floor((z - r) / CELL), r1 = Math.floor((z + r) / CELL);
     for (let cz = r0; cz <= r1; cz++) for (let cx = c0; cx <= c1; cx++) {
       if (canStand(tile(cx, cz), env)) continue;
@@ -142,7 +145,7 @@ export function findPath(ax, az, bx, bz, env) {
   const s = Math.floor(az / CELL) * W + Math.floor(ax / CELL), g = Math.floor(bz / CELL) * W + Math.floor(bx / CELL), prev = new Int32Array(W * H).fill(-1), q = [s]; prev[s] = s;
   for (let h = 0; h < q.length; h++) {
     const i = q[h]; if (i === g) { const out = []; for (let k = g; k !== s; k = prev[k]) out.push(centre(k % W, Math.floor(k / W))); return out.reverse(); }
-    const x = i % W, z = Math.floor(i / W); for (const [dx, dz] of DIRS) { const j = (z + dz) * W + x + dx; if (canStand(tile(x + dx, z + dz), env) && prev[j] < 0) { prev[j] = i; q.push(j); } }
+    const x = i % W, z = Math.floor(i / W); for (const [dx, dz] of DIRS) { const j = (z + dz) * W + x + dx; if (canStand(tile(x + dx, z + dz), env) && prev[j] < 0 && !(env?.lock && tile(x + dx, z + dz) === 'D')) { prev[j] = i; q.push(j); } }
   }
   return null;
 }

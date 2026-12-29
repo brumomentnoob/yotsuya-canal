@@ -19,7 +19,7 @@ export function attachRooms(io) {
     for (const e of r.sim.drain()) (e.type === 'correct' || e.type === 'tell') ? io.to(e.id).emit('ev', e) : io.to(r.code).emit('ev', e);
   };
   function begin(r) {
-    r.sim = new Sim({ chapter: r.chapter });
+    r.sim = new Sim({ chapter: r.chapter, last: r.laid?.[r.chapter] }); (r.laid ||= {})[r.chapter] = r.sim.laid; // never the same places twice running
     for (const [id, m] of r.members) r.sim.addPlayer(id, m.name, m.slot);
     io.to(r.code).emit('begin', r.sim.snapshot());
     clearInterval(r.loop);

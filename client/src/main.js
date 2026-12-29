@@ -180,6 +180,7 @@ function onEvent(e) {
     case 'breaker': sound.breaker(mine ? null : at, true); say(e.n >= 3 ? 'All three breakers are on. The exit has power.' : `${e.n} of 3 breakers on.`, 3.5); break;
     case 'blackout': darkT = 0; sound.tubes(e.s); if (e.id) { sound.breaker(mine ? null : { x: me.x, y: 1.3, z: me.z }, false); say(mine ? 'You cut the lights. That breaker will have to go back on.' : `${who} cuts the lights. Move.`, 4); } break;
     case 'slam': sound.slam({ x: e.x, y: 1.2, z: e.z }); if (Math.hypot(e.x - me.x, e.z - me.z) < 8) shake = Math.max(shake, .5); if (e.caught) { poundT = 1; say('The fire door shuts on her. It will not hold for long.', 4); } break;
+    case 'lockin': sound.slam({ x: e.x, y: 1.2, z: e.z }); shake = Math.max(shake, .7); if (!opt.calm) glitchT = .3; say('The door slams and locks behind you. The emergency exit is the only way out now.', 6); break;
     case 'unlatch': sound.door({ x: e.x, y: 1, z: e.z }); break;
     case 'heardYou': if (mine) { say('Your footsteps carry. She heard that.', 3); sound.thump(.8); } break;
     case 'exit': sound.alarm(); sound.gateOpen?.(); say('The emergency exit is open, and the alarm is telling her where you are. Go, together.', 7); break;
@@ -332,7 +333,7 @@ function context() { // what would E do right now?
   if (!snap || me.state !== 'up' || snap.q?.id === net.id) return null; if (me.hide >= 0) return { t: 'Climb out', b: 'Get out' }; const f = snap.p.find(p => p.st === 'down' && !p.k && Math.hypot(p.x - me.x, p.z - me.z) < RULES.reach + .2); if (f) return { t: `Hold to revive ${f.n}`, b: 'Revive', p: f.rv };
   for (const [i, k] of snap.it) if (Math.hypot(SPOTS[i].x - me.x, SPOTS[i].z - me.z) < RULES.reach) return { t: { k: 'Take the key', c: 'Take the coin', a: 'Take the candy', p: 'Take the pomade' }[k], b: 'Take' };
   if (world.ch === 2) {
-    const at = (o, r) => Math.hypot(o.x - me.x, o.z - me.z) < r, i = BREAKERS.findIndex(b => at(b, 1.75)); if (i >= 0) return snap.bk[i] ? { t: 'Cut the lights', b: 'Cut', hot: 1 } : { t: 'Switch the breaker on', b: 'Switch' };
+    const at = (o, r) => Math.hypot(o.x - me.x, o.z - me.z) < r, i = snap.bs.findIndex(b => at(BREAKERS[b], 1.75)); if (snap.lk && at(world.front, 1.7)) return { t: 'Locked behind you', b: 'Use', idle: 1 }; if (i >= 0) return snap.bk[i] ? { t: 'Cut the lights', b: 'Cut', hot: 1 } : { t: 'Switch the breaker on', b: 'Switch' };
     const k = FIRE.findIndex(d => at(d, 2.1)); if (k >= 0) return snap.fd[k] === 1 ? { t: 'Latched, for now', b: 'Use', idle: 1 } : snap.fd[k] === 2 ? { t: 'The closer is winding back', b: 'Use', idle: 1 } : { t: 'Slam the fire door', b: 'Slam' };
     if (at(EXIT, 2.3) && !snap.ex) { const c = COINS_NEEDED - snap.coins, b = snap.bk.filter(v => !v).length; return c > 0 || b ? { t: [c > 0 && `${c} key${c > 1 ? 's' : ''}`, b && `${b} breaker${b > 1 ? 's' : ''}`].filter(Boolean).join(' and ') + ' to go', b: 'Use', idle: 1 } : { t: 'Unlock the emergency exit', b: 'Unlock' }; }
   }
@@ -344,7 +345,7 @@ const V = new THREE.Vector3(), V2 = new THREE.Vector3(), RIM = { position: new T
 const SM = { a: null, b: null, k: 0 }; function sample(now) { // interpolate everyone else a moment in the past
   const t = now - (net?.solo ? 55 : 115); let a = buf[0], b = buf[buf.length - 1]; for (let i = 0; i < buf.length - 1; i++) if (buf[i].at <= t && buf[i + 1].at >= t) { a = buf[i]; b = buf[i + 1]; break; } if (t > b.at) a = b; const k = a === b ? 1 : clamp((t - a.at) / (b.at - a.at), 0, 1); SM.a = a; SM.b = b; SM.k = k; return SM;
 }
-const env = () => ({ train: train.pass, taxi: taxiT >= 0, shut: snap?.fd ? snap.fd.reduce((n, v, i) => n | (v === 1 ? 1 << i : 0), 0) : 0, exit: !!snap?.ex });
+const env = () => ({ train: train.pass, taxi: taxiT >= 0, shut: snap?.fd ? snap.fd.reduce((n, v, i) => n | (v === 1 ? 1 << i : 0), 0) : 0, exit: !!snap?.ex, lock: !!snap?.lk });
 function movePlayer(dt) {
   const i = input.read(), fear = fx.dread; let dyaw = i.dx, dpitch = i.dy; if (mode !== 'play') dyaw = dpitch = 0; const held = snap?.q?.id === net?.id && !!snap?.q; if (scare > 0 || held || cine) dyaw = dpitch = 0; me.yaw = wrap(me.yaw + dyaw); const p0 = me.pitch; me.pitch = clamp(me.pitch + dpitch, -1.45, 1.45);
   let ax = 0, az = 0, run = false; if (mode === 'play' && (me.state === 'up' || me.state === 'down' && !me.held) && scare <= 0 && me.hide < 0 && !held && !cine) { run = me.state === 'up' && i.run && !me.winded && i.y < .3 && Math.hypot(i.x, i.y) > .5; const v = me.state !== 'up' ? RULES.crawl : run ? RULES.sprint : RULES.walk * (i.y > .3 ? .8 : 1), s = Math.sin(me.yaw), c = Math.cos(me.yaw); ax = (i.x * c + i.y * s) * v; az = (-i.x * s + i.y * c) * v; }
@@ -432,7 +433,7 @@ function step(dt, now, real = dt) {
 
   // -- doors, swings, thrown candy
   if (world.live) world.live(dt, time, playing ? snap : null); if (playing && snap?.g?.m === 'trapped' && (poundT -= dt) <= 0) { poundT = .35 + Math.random() * .8; sound.pound({ x: snap.g.x, y: 1.2, z: snap.g.z }); }
-  for (const d of world.doors) { const nr = Math.hypot(d.x - me.x, d.z - me.z) < 1.9 || (g && Math.hypot(d.x - g.x, d.z - g.z) < 2.2) || mateNear(d); if (nr && !d.want) { d.want = 1; if (playing) { sound.door({ x: d.x, y: 1, z: d.z }); if (Math.hypot(d.x - me.x, d.z - me.z) < 1.95) scares.door(d); } } d.open = damp(d.open, d.want, 5, dt); d.a.position.x = -.5 - d.open * .97; d.b.position.x = .5 + d.open * .97; }
+  for (const d of world.doors) { if (d.main && snap?.lk && playing) { d.want = 0; d.open = damp(d.open, 0, 16, dt); d.a.position.x = -.5 - d.open * .97; d.b.position.x = .5 + d.open * .97; continue; } const nr = Math.hypot(d.x - me.x, d.z - me.z) < 1.9 || (g && Math.hypot(d.x - g.x, d.z - g.z) < 2.2) || mateNear(d); if (nr && !d.want) { d.want = 1; if (playing) { sound.door({ x: d.x, y: 1, z: d.z }); if (Math.hypot(d.x - me.x, d.z - me.z) < 1.95) scares.door(d); } } d.open = damp(d.open, d.want, 5, dt); d.a.position.x = -.5 - d.open * .97; d.b.position.x = .5 + d.open * .97; }
   world.park.swings.forEach((s, i) => { s.rotation.x = Math.sin(time * 2.05 + i * .4) * (i ? .035 : .15 + .1 * Math.sin(time * .13)); });
   for (const c of candies) { c.t += dt; const k = clamp((c.t - c.w) / .55, 0, 1); c.o.position.set(lerp(c.fx, c.x, k), .02 + Math.sin(k * Math.PI) * .9 + (1 - k) * 1.1, lerp(c.fz, c.z, k)); c.o.rotation.set(1.5 * k + 6 * (1 - k), c.w * 40, 0); if (c.t > 9) scene.remove(c.o); } candies = candies.filter(c => c.t <= 9);
 

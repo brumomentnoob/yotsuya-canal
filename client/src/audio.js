@@ -30,7 +30,7 @@ export class Sound {
   noise(b, t, dur, g, { type = 'bandpass', f = 1000, Q = 1, to, atk = .002 } = {}) { const c = this.ctx, s = c.createBufferSource(), fl = c.createBiquadFilter(), e = c.createGain(); s.buffer = this.white; fl.type = type; fl.frequency.setValueAtTime(f, t); if (to) fl.frequency.exponentialRampToValueAtTime(to, t + dur); fl.Q.value = Q; e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(g, t + atk); e.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(fl).connect(e).connect(b); s.start(t, R() * 1.5, dur + .05); }
 
   step(pos, x, z, run, own) { // rubber soles on wet asphalt
-    if (!this.ctx) return; const t = this.ctx.currentTime + .005, k = tileAt(x, z), dirt = k === 'p', b = this.bus(pos, (own ? .3 : .85) * (run ? 1.4 : 1), k === 'r' || k === 'd' ? .5 : .2);
+    if (!this.ctx) return; const t = this.ctx.currentTime + .005, k = tileAt(x, z), dirt = k === 'p', b = this.bus(pos, (own ? .3 : .85) * (run ? 1.4 : 1), k === 'r' || k === 'd' || k === 'D' ? .5 : .2);
     this.tone(b, 92 + R() * 14, t, .07, .4, { to: 55 }); this.noise(b, t, .05, .3, { f: dirt ? 900 : 1500, Q: .6 }); this.noise(b, t + .03, dirt ? .14 : .09, dirt ? .16 : .1, { f: dirt ? 2100 : 3900, Q: .5 });
   }
   heel(pos, g = 1) { if (!this.ctx) return; const t = this.ctx.currentTime + .004, b = this.bus(pos, 1.7 * g, .75), f = 1750 + R() * 160; this.tone(b, f, t, .03, .4, { to: f * .7 }); this.tone(b, 410, t, .05, .35, { to: 260 }); this.noise(b, t, .012, .7, { f: 4200, Q: .8 }); this.noise(b, t + .055, .03, .1, { f: 2600 }); }

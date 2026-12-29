@@ -14,14 +14,17 @@ const TAU = Math.PI * 2, wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), r2 = v => Math.round(v * 100) / 100;
 
 export class Sim {
-  constructor({ solo = false, seed = (Math.random() * 2 ** 32) >>> 0, chapter = 1 } = {}) {
+  constructor({ solo = false, seed = (Math.random() * 2 ** 32) >>> 0, chapter = 1, last = null } = {}) {
     this.ch = chapter; useChapter(chapter);
     this.solo = solo; this.rng = seed; this.t = 0; this.phase = 'play'; this.players = new Map(); this.events = [];
-    this.quiet = 0; this.last = {}; this.coins = 0; this.call = -1; this.taxi = false; this.items = []; this.env = { train: false, taxi: false, shut: 0, exit: false }; if (chapter === 2) { this.night = this.freshNight(); this.stockNight(); } else this.stock();
+    this.quiet = 0; this.last = {}; this.coins = 0; this.call = -1; this.taxi = false; this.items = []; this.env = { train: false, taxi: false, shut: 0, exit: false, lock: false }; if (chapter === 2) { this.night = this.freshNight(last); this.stockNight(last); } else this.stock(last);
+    this.laid = { it: this.items.filter(o => o.kind === 'coin' || o.kind === 'key').map(o => o.i), br: this.night?.site || [] }; // for the next match to avoid
     this.ghost = { x: 24, z: 20, yaw: 0, mode: 'dormant', timer: RULES.graceSeconds, target: null, path: [], repath: 0, lost: 0, ran: 0, lonely: 0, ask: null, bare: false };
   }
-  stock() {
-    const left = SPOTS.map((_, i) => i).sort(() => this.rand() - .5);
+  /** Every place in a fresh order, the ones used last time at the very end. */
+  mixed(n, last = []) { const a = Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return [...a.filter(i => !last.includes(i)), ...a.filter(i => last.includes(i))]; }
+  stock(last) {
+    const left = this.mixed(SPOTS.length, last?.it).reverse();
     // coins are spread across both sides of the line; sweets and pomade fill what is left
     const north = left.filter(i => SPOTS[i].z < 32), south = left.filter(i => SPOTS[i].z >= 32), take = (l, kind) => { const i = l.pop() ?? (l === north ? south : north).pop(); if (i !== undefined) this.items.push({ i, kind }); };
     take(south, 'coin'); take(south, 'coin'); take(north, 'coin'); take(north, 'coin'); take(north, 'coin');
@@ -33,7 +36,7 @@ export class Sim {
 
   addPlayer(id, name, slot) {
     useChapter(this.ch);
-    this.players.set(id, { id, name, slot, x: START.x - 1.8 + slot * 1.2, z: START.z, yaw: 0, pitch: 0, light: true, sprint: false, moving: false, hold: false, dread: 0, state: 'up', bleed: 0, revive: 0, lastIn: this.t, candy: 1, pomade: 0, chant: 0, chantT: 0, soso: 0, cool: 0, marked: 0, gaze: 0, ...freshHide() });
+    this.players.set(id, { id, name, slot, x: this.env.lock ? 22.4 + slot * .5 : START.x - 1.8 + slot * 1.2, z: this.env.lock ? 31 : START.z, yaw: 0, pitch: 0, light: true, sprint: false, moving: false, hold: false, dread: 0, state: 'up', bleed: 0, revive: 0, lastIn: this.t, candy: 1, pomade: 0, chant: 0, chantT: 0, soso: 0, cool: 0, marked: 0, gaze: 0, ...freshHide() });
   }
   removePlayer(id) { useChapter(this.ch); this.players.delete(id); if (this.ghost.target === id) this.wander(); }
   up() { return [...this.players.values()].filter(p => p.state === 'up'); }
@@ -174,7 +177,7 @@ export class Sim {
   place(list, p, a, b, seen) { const c = list.filter(q => { const d = dist(q, p); return d > a && d < b && !this.up().some(o => dist(o, q) < a) && (seen === undefined || lineOfSight(p.x, p.z, q.x, q.z, this.env) === seen); }); if (!c.length) return false; const q = c[Math.floor(this.rand() * c.length)]; this.ghost.x = q.x; this.ghost.z = q.z; this.ghost.path = []; return true; }
   tickGhost(dt) {
     const g = this.ghost, up = this.up(), out = up.filter(p => p.hide < 0), some = out.length ? out : up; if (!up.length) return; if ((g.mutter = (g.mutter ?? 8) - dt) < 0) { g.mutter = 13 + this.rand() * 12; if (g.mode === 'wander' && up.some(p => dist(p, g) < 18)) this.speak('wander'); } const any = out.find(p => p.marked && p.cool <= 0) || some[Math.floor(this.rand() * some.length)], t = this.players.get(g.target);
-    const cells = () => walkCells.map(([a, b]) => centre(a, b));
+    const cells = () => { const c = walkCells.map(([a, b]) => centre(a, b)); return this.env.lock ? c.filter(q => q.z < 32) : c; };
     switch (g.mode) {
       case 'search': return this.tickSearch(dt, 2.5 + .6 * this.anger);
       case 'dormant': case 'banished': case 'feast': if ((g.timer -= dt) > 0) return; { const first = g.mode === 'dormant'; this.place(cells(), any, 13, 30, false); this.wander(); g.lonely = first ? 14 : 6; if (first) { this.emit('first'); this.speak('first', { wait: 2 }); } else if (any.marked > 0) this.speak('marked', { wait: 1 }); } return;
@@ -187,7 +190,7 @@ export class Sim {
       }
       case 'wander': {
         const c = this.notice(up, 11 + 3 * this.anger); if (c) return this.approach(c); g.lonely += dt;
-        if (g.lonely > 21 - 9 * this.anger) { g.lonely = 0; const lamps = POLES.filter(p => p.lit).map(p => ({ x: p.x - p.dx * .75, z: p.z - p.dz * .75 })); if (this.place(lamps, any, 9, 21, true) || this.place(cells(), any, 9, 18, false)) { g.mode = 'wait'; g.timer = 13; this.emit('stand', { x: g.x, z: g.z }); return this.speak('stand', { wait: 1.6 }); } }
+        if (g.lonely > 21 - 9 * this.anger) { g.lonely = 0; const lamps = POLES.filter(p => p.lit && !(this.env.lock && p.z > 32)).map(p => ({ x: p.x - p.dx * .75, z: p.z - p.dz * .75 })); if (this.place(lamps, any, 9, 21, true) || this.place(cells(), any, 9, 18, false)) { g.mode = 'wait'; g.timer = 13; this.emit('stand', { x: g.x, z: g.z }); return this.speak('stand', { wait: 1.6 }); } }
         if (!g.path.length) { let q; if (any.marked && any.cool <= 0) q = any; else { const near = cells().filter(c => { const d = dist(c, any); return d > 2 && d < 17 - 7 * this.anger; }); q = near[Math.floor(this.rand() * near.length)]; } g.path = findPath(g.x, g.z, q.x, q.z, this.env)?.slice(0, any.marked ? 4 : 99) || []; }
         return this.stride(dt, any.marked ? 2 : g.haste > 0 ? 2.5 : 1.35 + .5 * this.anger);
       }
