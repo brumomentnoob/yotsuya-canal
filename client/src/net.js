@@ -12,11 +12,11 @@ export class LocalSession {
 }
 
 export class RemoteSession {
-  static async connect(h) {
+  static async connect(h, waking) {
     if (__STANDALONE__) return null;
     const { io } = await import('socket.io-client');
-    const s = io({ transports: ['websocket', 'polling'], tryAllTransports: true, timeout: 9000, reconnectionDelayMax: 4000 });
-    const ok = await new Promise(r => { s.once('connect', () => r(true)); s.once('connect_error', () => r(false)); setTimeout(() => r(false), 10000); });
+    const s = io({ transports: ['websocket', 'polling'], tryAllTransports: true, timeout: 9000, reconnectionDelay: 1500, reconnectionDelayMax: 4000 });
+    const ok = await new Promise(r => { s.once('connect', () => r(true)); let n = 0; s.on('connect_error', () => { if (!n++) waking?.(); }); setTimeout(() => waking?.(), 2500); setTimeout(() => r(false), 100000); }); // a server that was asleep needs up to a minute
     if (!ok) { s.disconnect(); return null; }
     return new RemoteSession(s, h);
   }
@@ -33,7 +33,8 @@ export class RemoteSession {
   chapter(n) { this.s.emit('chapter', { chapter: n }); }
   join(code, name) { return this.enter('join', { code, name }); }
   start() { this.s.emit('start', {}); }
-  send(m) { this.s.volatile.emit('in', m); }
+  /** Position goes out on its own clock, 16 times a second, whatever the screen is doing; four times a second while nothing changes. */
+  send(m) { const k = JSON.stringify(m), now = performance.now(); if (k === this.last && now - this.lastAt < 240) return; this.last = k; this.lastAt = now; this.s.volatile.emit('in', m); }
   act(type, arg) { this.s.emit('act', { type, arg }); }
   update() {}
   leave() { this.code = null; this.voice?.reset(); this.s.emit('leave', {}); }

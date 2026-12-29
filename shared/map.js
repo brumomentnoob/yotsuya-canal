@@ -129,7 +129,7 @@ export function resolve(x, z, r, env) {
       if (d > 1e-6) { x = nx + dx / d * r; z = nz + dz / d * r; }
       else { const o = [[x - x0, -1, 0], [x0 + CELL - x, 1, 0], [z - z0, 0, -1], [z0 + CELL - z, 0, 1]].filter(([, a, b]) => canStand(tile(cx + a, cz + b), env)).sort((a, b) => a[0] - b[0])[0]; if (o) { x += o[1] * (o[0] + r); z += o[2] * (o[0] + r); } }
     }
-    for (const p of env?.taxi ? COLLIDERS.concat(CAR) : COLLIDERS) { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1e-6, m = p.r + r; if (d < m) { x = p.x + dx / d * m; z = p.z + dz / d * m; } }
+    const far = env?.taxi ? CAR.length : 0; for (let i = 0; i < COLLIDERS.length + far; i++) { const p = i < COLLIDERS.length ? COLLIDERS[i] : CAR[i - COLLIDERS.length], dx = x - p.x, dz = z - p.z, m = p.r + r; if (dx > m || dx < -m || dz > m || dz < -m) continue; const d = Math.hypot(dx, dz) || 1e-6; if (d < m) { x = p.x + dx / d * m; z = p.z + dz / d * m; } }
   }
   return [x, z];
 }

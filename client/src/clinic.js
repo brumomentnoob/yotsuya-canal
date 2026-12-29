@@ -5,7 +5,7 @@ import { Batch } from './batch.js';
 import { buildHides } from './hideaway.js';
 import { U, patch } from './materials.js';
 import { glowTex } from './actors.js';
-import { clinicTextures, clinicAtlas } from './textures.js';
+import { clinicAtlas } from './textures.js';
 import { frame, shell, windowAt, streetFront, upstairs, machines, itemMeshes, pole, bar, rnd, CYL } from './world.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], TOP = 2.7, MINT = [.62, .8, .7], WHITE = [.82, .85, .8], GREY = [.55, .58, .56];
@@ -14,7 +14,7 @@ const inside = t => isRoom(t) && t !== 'u', V2 = p => new THREE.Vector2(...p);
 
 export function buildClinic(scene, M, T, size) {
   const root = new THREE.Group(); scene.add(root); const B = new Batch(), S = new Batch(), lamps = [], doors = []; // S: things printed with the town's own signs
-  const t2 = clinicTextures(size), atlas = clinicAtlas(), std = (t, o = {}) => new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normalMap, roughnessMap: t.roughnessMap, vertexColors: true, ...o });
+  const t2 = T, atlas = clinicAtlas(), std = (t, o = {}) => new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normalMap, roughnessMap: t.roughnessMap, vertexColors: true, ...o });
   const own = { ...M, wtile: std(t2.wtile), ftile: patch(std(t2.ftile), { puddles: true, rain: false, key: 'slick' }), sign: new THREE.MeshStandardMaterial({ map: atlas, roughness: .5, vertexColors: true }), signlit: new THREE.MeshStandardMaterial({ map: atlas, roughness: .4, vertexColors: true, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: .5 }), sheet: new THREE.MeshStandardMaterial({ map: T.cloth.map, normalMap: T.cloth.normalMap, vertexColors: true, roughness: .85, side: THREE.DoubleSide }) };
   const px = new Uint8Array(W * H * 4); for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const t = tile(x, z), k = (z * W + x) * 4; px[k] = t === '#' || isRoom(t) ? 255 : 0; px[k + 1] = 'us'.includes(t) ? 255 : 0; px[k + 2] = '.sXu'.includes(t) ? 255 : t === 'h' ? 176 : t === '#' ? 0 : 150; px[k + 3] = 255; }
   const mt = new THREE.DataTexture(px, W, H); mt.magFilter = mt.minFilter = THREE.LinearFilter; mt.needsUpdate = true; U.uMap.value = mt; U.uMapSize.value.set(W * CELL, H * CELL); U.uNoise.value = T.noise;

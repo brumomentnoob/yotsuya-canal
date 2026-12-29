@@ -1,5 +1,6 @@
 // Articulated figures: the woman, your companions, and your own hand with the torch.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { blobTex } from './textures.js';
 import { U } from './materials.js';
 
@@ -129,18 +130,39 @@ function torch(parent) { // a chromed two-cell torch pointing down -z
 }
 const COATS = [0xb59a2c, 0x2d4f7c, 0x3f6a45, 0x8b8f92];
 /** Night-shift workers walking home in hooded raincoats. */
-export function makeAvatar(T, slot) {
+/** One mesh for each joint and material instead of a hundred little ones: nothing between two joints ever moves on its own. keep: a part that must stay separate. */
+function squash(root, keep) {
+  const joints = []; root.updateMatrixWorld(true); root.traverse(o => { if (!o.isMesh) joints.push(o); });
+  const inside = o => { for (let p = o; p; p = p.parent) if (p === keep) return true; return false; };
+  for (const j of joints) {
+    if (inside(j)) continue; const by = new Map(); for (const m of j.children) if (m.isMesh && !m.children.length && !m.isInstancedMesh && !inside(m)) { const l = by.get(m.material); l ? l.push(m) : by.set(m.material, [m]); }
+    for (const [mat, list] of by) {
+      if (list.length < 2) continue; const names = Object.keys(list[0].geometry.attributes).filter(n => list.every(m => m.geometry.attributes[n]));
+      const g = mergeGeometries(list.map(m => { const s = m.geometry, c = new THREE.BufferGeometry(); for (const n of names) c.setAttribute(n, s.attributes[n].clone()); c.setIndex(s.index ? s.index.clone() : Array.from({ length: s.attributes.position.count }, (_, i) => i)); m.updateMatrix(); return c.applyMatrix4(m.matrix); })); if (!g) continue;
+      const o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; j.remove(...list); j.add(o);
+    }
+  }
+  root.traverse(o => { if (o.isMesh) { o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius * o.scale.x < .085) o.castShadow = false; } }); // buttons and fingers throw no shadow anyone would miss
+}
+/** Bend a hand once and for good, so its twenty small pieces can be joined. */
+const clench = (f, p0, q0) => { for (const [p, q] of f) { p.rotation.x = p0; q.rotation.x = q0; } };
+function fuse(wr, skin) { const L = []; wr.updateMatrixWorld(true); const inv = wr.matrixWorld.clone().invert(); wr.traverse(o => { if (o.isMesh && o.material === skin) L.push([o, inv.clone().multiply(o.matrixWorld)]); }); for (const [o, m] of L) { o.removeFromParent(); m.decompose(o.position, o.quaternion, o.scale); wr.add(o); } }
+
+const figures = new Map();
+/** Each cloak is built once and used again, match after match. */
+export function avatarOf(T, slot) { let a = figures.get(slot); if (!a) figures.set(slot, a = makeAvatar(T, slot)); return a; }
+function makeAvatar(T, slot) {
   const root = new THREE.Group(), body = G(root), R = {}, fem = slot % 2 === 1, vinyl = new THREE.MeshPhysicalMaterial({ color: COATS[slot], roughness: .55, clearcoat: .25, clearcoatRoughness: .45, normalMap: T.cloth.normalMap, normalScale: new THREE.Vector2(.12, .12), side: THREE.DoubleSide }), trouser = fabric(T, 0x23262b), skin = new THREE.MeshPhysicalMaterial({ color: fem ? 0x9a6a50 : 0x7d533c, roughness: .55 }), boot = new THREE.MeshPhysicalMaterial({ color: 0x121314, roughness: .35, clearcoat: .5 });
   R.legs = [-1, 1].map(s => { const h = G(body, s * .088, .82, 0); add(h, drape(.42, [[0, .09], [1, .072]], { folds: 4, depth: .05, flat: 1, seed: s, rows: 8, seg: 28 }), trouser, 0, -.2, 0); const k = G(h, 0, -.4, 0); add(k, drape(.3, [[0, .072], [1, .07]], { folds: 5, depth: .06, flat: 1, seed: s + 3, rows: 8, seg: 28 }), trouser, 0, -.12, 0); limb(k, boot, .062, .058, .36); const f = new THREE.SphereGeometry(1, 16, 10); f.scale(.05, .045, .125); add(k, f, boot, 0, -.365, .045); return { h, k }; });
   add(body, drape(.6, [[0, .185], [.4, .22], [1, .285]], { folds: 8, depth: .07, seed: slot }), vinyl, 0, .8, 0); R.chest = G(body, 0, 1.08, 0); add(R.chest, drape(.46, [[0, .07], [.12, .165], [.4, .198], [1, .188]], { folds: 5, depth: .03, seed: slot + 4, rows: 14 }), vinyl, 0, .16, 0); for (let i = 0; i < 4; i++) add(R.chest, new THREE.CylinderGeometry(.009, .009, .006, 12).rotateX(Math.PI / 2), boot, 0, .28 - i * .11, .148 - (i === 0 ? .03 : 0));
   R.head = G(R.chest, 0, .515, .01); add(R.head, faceGeo(fem ? 'woman' : 'man'), vskin()); limb(R.head, skin, .042, .05, .17); eyes(R.head, { fem, lid: fem ? 0x9c6a52 : 0x7a5038 }); { const h = hairMesh({ n: fem ? 700 : 900, len0: fem ? .2 : .06, fringe: fem ? .055 : .035, gap: .2 }); const g = G(R.head, 0, .004, -.004); g.add(h); }
   { const hood = new THREE.SphereGeometry(1, 40, 28), p = hood.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const f = z > .3 && y > -.8 ? Math.min(1, (z - .3) * 1.8) : 0; z -= f * (z - .3) * 1.0; const low = y < -.15 ? (-.15 - y) * .6 : 0; p.setXYZ(i, x * (.118 + low * .06 + f * .004), y * .15 + .01, z * (.14 + low * .04) - .012 + Math.sin(x * 9 + y * 5) * .003); } const idx = [], ix = hood.index; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2), o = [a, b, c].every(j => p.getZ(j) > .024 && Math.hypot(p.getX(j) / .088, (p.getY(j) + .002) / .124) < 1); if (!o) idx.push(a, b, c); } hood.setIndex(idx); hood.computeVertexNormals(); add(R.head, hood, vinyl); add(R.head, new THREE.TorusGeometry(.092, .007, 8, 40).scale(.99, 1.34, 1.2), vinyl, 0, .002, .03); }
   R.arms = [-1, 1].map(s => { const sh = G(R.chest, s * .172, .315, 0); add(sh, new THREE.SphereGeometry(.0655, 20, 14), vinyl, s * -.006, -.022, 0); add(sh, drape(.3, [[0, .07], [1, .068]], { folds: 4, depth: .06, flat: .95, seed: s, rows: 8, seg: 32 }), vinyl, 0, -.14, 0); const el = G(sh, 0, -.28, 0); add(el, KNUCKLE, vinyl).scale.setScalar(.067); add(el, drape(.24, [[0, .068], [1, .07]], { folds: 5, depth: .07, flat: .95, seed: s + 2, rows: 8, seg: 32 }), vinyl, 0, -.11, 0); limb(el, skin, .03, .023, .26); const wr = G(el, 0, -.255, 0), h = hand(wr, skin, 1); return { s, sh, el, wr, f: h.f }; });
-  const hold = G(R.arms[0].wr, 0, -.075, .02), tor = torch(hold); hold.rotation.x = -Math.PI / 2; const lampPos = new THREE.Vector3(); let ph = 0, down = 0, lamp = 1;
+  const hold = G(R.arms[0].wr, 0, -.075, .02), tor = torch(hold); hold.rotation.x = -Math.PI / 2; clench(R.arms[0].f, -1.2, -1.3); root.updateMatrixWorld(true); for (const q of R.arms) fuse(q.wr, skin); squash(root, tor); const lampPos = new THREE.Vector3(); let ph = 0, down = 0, lamp = 1;
   R.lantern = tor; return { root, R, lampPos, update(dt, time, s) {
     ph += dt * (2.2 + s.speed * 2.3) * (s.speed > .2 ? 1 : 0); const w = Math.min(1, s.speed / 2.2), run = Math.max(0, (s.speed - 2.6) / 1.6); down += ((s.state === 'down' ? 1 : 0) - down) * Math.min(1, dt * 5); body.rotation.x = down * 1.42; body.position.set(0, down * .2 + Math.abs(Math.sin(ph)) * .028 * w, 0);
     R.legs.forEach((l, i) => { const a = ph + i * Math.PI; l.h.rotation.x = -Math.sin(a) * (.42 + run * .3) * w; l.k.rotation.x = Math.max(0, Math.cos(a)) * (.6 + run * .6) * w; }); R.chest.rotation.set(.05 + run * .22, Math.sin(ph) * .07 * w, 0); R.head.rotation.x = -s.pitch * .7 + Math.sin(time * 1.1) * .02 - down * .5;
-    const [a, b] = R.arms; a.sh.rotation.set(-.55 - s.pitch * .7 + Math.sin(ph) * .05 * w, 0, -.05); a.el.rotation.x = -1.0 - s.pitch * .2; b.sh.rotation.set(Math.sin(ph) * (.35 + run * .4) * w, 0, .12); b.el.rotation.x = -.25 - run * .8; a.f.forEach(([p, q]) => { p.rotation.x = -1.2; q.rotation.x = -1.3; }); lamp += ((s.light && s.state === 'up' ? 1 : 0) - lamp) * Math.min(1, dt * 16); tor.userData.lens.color.setRGB(.1 + 3 * lamp, .1 + 2.8 * lamp, .09 + 2.3 * lamp); tor.getWorldPosition(lampPos); return lamp;
+    const [a, b] = R.arms; a.sh.rotation.set(-.55 - s.pitch * .7 + Math.sin(ph) * .05 * w, 0, -.05); a.el.rotation.x = -1.0 - s.pitch * .2; b.sh.rotation.set(Math.sin(ph) * (.35 + run * .4) * w, 0, .12); b.el.rotation.x = -.25 - run * .8; lamp += ((s.light && s.state === 'up' ? 1 : 0) - lamp) * Math.min(1, dt * 16); tor.userData.lens.color.setRGB(.1 + 3 * lamp, .1 + 2.8 * lamp, .09 + 2.3 * lamp); tor.getWorldPosition(lampPos); return lamp;
   } };
 }
 /** Her shears, close enough to touch the lens. */

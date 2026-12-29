@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
     define: { __STANDALONE__: JSON.stringify(solo) },
     server: { fs: { allow: [path.resolve('.')] } },
     plugins: solo ? [viteSingleFile()] : [],
+    publicDir: solo ? false : 'public',
     build: { outDir: solo ? '../dist-solo' : '../dist', emptyOutDir: true, chunkSizeWarningLimit: 1500 },
   };
 });
