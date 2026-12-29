@@ -59,3 +59,11 @@ Push this folder to a GitHub repository, without `node_modules` and `dist`, and 
 `shared/` holds the map, the rules (`RULES` at the top of `sim.js` is the place to tune) and her lines. `server/` runs the rooms. `client/src/` draws and sounds everything. All pictures and models are generated in code, and so are the sounds, except her voice, which was made with the open Kokoro speech model (Apache 2.0 licence). Fonts: Zen Antique and Zen Kaku Gothic New (SIL Open Font Licence).
 
 `npm test` checks the rules, `npm run dev` reloads as you edit, `npm run build:solo` makes one offline HTML file for solo play.
+
+## Hands, story and endings
+
+- `client/src/handshape.js` builds one continuous hand (wrist, palm, five fingers with three joints each, nails) in a background worker. `hand.js` adds the skeleton, skin and grips. `arms.js` holds the sleeves, your own gestures and everyone else's.
+- `shared/story.js` is the script: opening, four story beats, the keepsake and the endings. `shared/tale.js` runs it on the server, so everybody sees the same thing.
+- **True escape:** carry out the keepsake, and everybody who came in walks out. **Cursed exit:** you got out, but the keepsake or a person was left behind.
+- New messages: `act: skip` (the host skips the opening for all; guests vote). New events: `intro_vote`, `intro_end`, `beat`, `relic`. `won` and `lost` now carry `end`, `relic`, `beats`, `t` and `team`. Snapshots add `in`, `bt` and `rl`.
+- Mobile and Battery use a lighter hand without fine skin detail, and fingers snap to their pose instead of easing.

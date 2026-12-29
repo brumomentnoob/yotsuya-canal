@@ -1,10 +1,11 @@
 // Two sessions with one face: LocalSession runs the rules in this tab, RemoteSession asks the server.
 import { Sim } from '../../shared/sim.js';
+import { INTRO } from '../../shared/tale.js';
 
 const laid = {}; // where things lay last time, so they are somewhere else this time
 export class LocalSession {
   constructor(name, chapter) { this.chapter = chapter; this.id = 'me'; this.solo = true; this.name = name; this.acc = 0; }
-  begin(h) { this.h = h; const k = 'aip.laid' + this.chapter; let last = laid[k]; try { last ||= JSON.parse(localStorage.getItem(k)); } catch { /* private mode */ } this.sim = new Sim({ solo: true, chapter: this.chapter, last }); laid[k] = this.sim.laid; try { localStorage.setItem(k, JSON.stringify(this.sim.laid)); } catch { /* private mode */ } this.sim.addPlayer('me', this.name, 0); h.begin(this.sim.snapshot()); }
+  begin(h) { this.h = h; const k = 'aip.laid' + this.chapter; let last = laid[k]; try { last ||= JSON.parse(localStorage.getItem(k)); } catch { /* private mode */ } this.sim = new Sim({ solo: true, intro: INTRO, chapter: this.chapter, last }); laid[k] = this.sim.laid; try { localStorage.setItem(k, JSON.stringify(this.sim.laid)); } catch { /* private mode */ } this.sim.addPlayer('me', this.name, 0); h.begin(this.sim.snapshot()); }
   send(m) { this.sim?.input('me', m); }
   act(type, arg) { this.sim?.act('me', type, arg); this.flush(); }
   flush() { for (const e of this.sim.drain()) this.h.event(e); }
