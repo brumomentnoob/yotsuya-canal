@@ -11,6 +11,8 @@ import { Scares } from './scares.js';
 import { makePeek, eyeOf } from './hideaway.js';
 import { before, HIDE } from '../../shared/hide.js';
 import { Telling } from './telling.js';
+import { Cutscene } from './cutscene.js';
+import { INTRO } from '../../shared/tale.js';
 import { makeKeepsake } from './keepsake.js';
 import { STORY, relicPlaces } from '../../shared/story.js';
 import { Kill, Dropped, clearLens, brush } from './kill.js';
@@ -85,10 +87,11 @@ async function boot() {
   post = new Post(renderer); applyQuality(); addEventListener('resize', resize); window.visualViewport?.addEventListener('resize', resize);
   tell(k += .1, 'Waiting for the snow'); await breathe(); const k0 = k, compiled = shaders(q => tell(Math.max(k, k0 + q * .33))); await pictures; await compiled; warmUp(); performance.mark('scene');
   $('load').hidden = true; document.body.classList.remove('boot'); if (mode === 'title') showFigure(); lastT = performance.now(); built = true; renderer.setAnimationLoop(frame); ready(); if (!__STANDALONE__ && import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() => {});
-  if (import.meta.env.DEV || location.search.includes('debug')) window.__sg = { tale, get input() { return input; }, hands: () => hands, relic: () => relicO, me, T, fx, scene, cam, lamp, moon, get world() { return world; }, ghost, get net() { return net; }, get snap() { return snap; }, get mode() { return mode; }, set: o => { opt.q = o; applyQuality(); }, renderer, frame, frames, post, mates, scares, sound, kills, get cine() { return cine; }, get built() { return built; }, items, flares, legs: () => legs, hands: () => hands, pack: () => A, get lit() { return lit; }, recover, get myDrop() { return myDrop; }, scareNow: () => { scare = 1.5; } };
+  if (import.meta.env.DEV || location.search.includes('debug')) window.__sg = { tale, cut, start, get input() { return input; }, hands: () => hands, relic: () => relicO, me, T, fx, scene, cam, lamp, moon, get world() { return world; }, ghost, get net() { return net; }, get snap() { return snap; }, get mode() { return mode; }, set: o => { opt.q = o; applyQuality(); }, renderer, frame, frames, post, mates, scares, sound, kills, get cine() { return cine; }, get built() { return built; }, items, flares, legs: () => legs, hands: () => hands, pack: () => A, get lit() { return lit; }, recover, get myDrop() { return myDrop; }, scareNow: () => { scare = 1.5; } };
 }
 /** Ask for every shader at once and let the driver build them side by side, instead of stopping at each one. */
 async function shaders(tick) {
+  cut.ready(scene);
   renderer.setRenderTarget(post.rtS); renderer.compile(scene, cam); post.compile(); const P = renderer.info.programs;
   for (let i = 0; i < 4000; i++) { let n = 0; for (const p of P) if (p.isReady()) n++; tick?.(n / P.length); if (n >= P.length) return; await breathe(16); }
 }
@@ -127,9 +130,17 @@ function watchSpeed(dt) { // automatic: shave resolution a little, then drop a l
 }
 
 // ---------- session events ----------
+const cut = new Cutscene({ sound, get M() { return M; }, get T() { return T; }, world: () => world, stage: () => stage, floor: (x, z) => floorY(x, z), calm: () => opt.calm, low: () => ['mobile', 'low'].includes(quality()) }), start = { x: 0, z: 0, g: 0, slot: 0 };
+/** Whatever the opening did to you and the lens is undone here, in one place, however it ended. */
+function handOff() {
+  if (!cut.on) return; const early = cut.skipped; cut.skipped = false; cut.stop(); Object.assign(me, { x: start.x, z: start.z, y: start.g, yaw: 0, pitch: 0, vx: 0, vz: 0, speed: 0, step: 0, roll: 0, run: false, moving: false, dyaw: 0, dpitch: 0 }); fx.eye = 1; fx.trail = 0; fx.blur = 0; fx.flash = 0; fx.dread = 0; shake = 0; glitchT = 0; outT = 9;
+  if (cam) { cam.fov = baseFov(); cam.updateProjectionMatrix(); } if (post) post.fresh = true; if (lamp) lamp.shadow.needsUpdate = true; if (early) { const b = document.body; b.classList.remove('cutto'); void b.offsetWidth; b.classList.add('cutto'); setTimeout(() => b.classList.remove('cutto'), 700); }
+}
+/** Where a companion is: at their post, or wherever the opening has them. */
+const mateX = (p, v) => cut.on && cut.mate(p.s) ? cut.M.x : v, mateZ = (p, v) => cut.on && cut.mate(p.s) ? cut.M.z : v, mateYaw = p => cut.on && cut.mate(p.s) ? cut.M.yaw : p.yaw, gy = (x, z) => cut.on ? cut.floor(x, z) : floorY(x, z);
 const tale = new Telling(k => net?.act(k)), HOME_LAMP = l => { l.cut = false; if (l.candle?.isObject3D) l.candle.visible = true; };
 let opener = null, relicI = -1, relicO = null, places = null, outT = 9, outHard = false;
-function dropRelic() { if (!relicO) return; scene.remove(relicO); relicO.traverse(o => { if (o.isSprite) return o.material.dispose(); o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); relicO = null; }
+function dropRelic() { if (!relicO) return; scene.remove(relicO); relicO.traverse(o => { if (o.isSprite) { o.material.map?.dispose(); return o.material.dispose(); } o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); relicO = null; }
 /** The keepsake, lying wherever this night has put it. */
 function showRelic(i) { if (i === relicI) return; relicI = i; dropRelic(); if (i < 0) return; const p = places[i]; relicO = makeKeepsake(STORY[world.ch || 1].relic.kind); relicO.position.set(p.x, p.y, p.z); relicO.rotation.y = p.ry; scene.add(relicO); }
 /** Somebody's hands have something to do. */
@@ -146,6 +157,7 @@ function storyBeat(e) {
   if (b.fx === 'doors') for (const d of [...world.doors].filter(d => !d.want && !d.main).sort((p, q) => far(p, at) - far(q, at)).slice(0, 3)) { d.want = 1; d.slow = true; sound.door({ x: d.x, y: 1.2, z: d.z }); }
   if (b.fx === 'bell') sound.bell?.(.55);
 }
+tale.onEnd = handOff;
 const handlers = {
   begin(s) { if (!net) return; if (built) return startPlay(s); begun = s; $('veil').hidden = false; }, snap(s) { if (!net) return; /* still in the air when you left */ if (built) onSnap(s); else if (begun) begun = s; }, event(e) { if (built && net) onEvent(e); }, lobby(l) { drawLobby(l); },
   gone(id) { dropMate(id); }, idle() { toTitle(); note('You stood still for a while, so the others went on without you.'); }, link(ok, r) { if (ok) { say('Connection restored.'); if (r.playing) startPlay(r.playing); else if (mode === 'play' || mode === 'end') toRoom(); } else if (r) { toTitle(); note(r.error || 'The room is gone.', true); } else say('Connection lost. Trying again.', 8); },
@@ -155,7 +167,7 @@ function startPlay(s) {
   const p = s.p.find(q => q.id === net.id); Object.assign(me, { x: p.x, z: p.z, y: floorY(p.x, p.z), yaw: 0, pitch: 0, crouch: false, low: 0, vx: 0, vz: 0, stamina: 1, winded: false, lantern: true, dread: 0, state: 'up', fall: 0, speed: 0 });
   for (const id of [...mates.keys()]) dropMate(id); for (const [i, o] of items) { scene.remove(o); items.delete(i); } for (const id of [...flares.keys()]) dropFlare(id); thrown.length = 0; world.sign.say(0); world.bound.visible = true; world.bound.rotation.x = 0; world.bound.position.y = 0; fallT = -1;
   buf = []; snap = null; scare = 0; fx.dread = fx.flash = fx.trail = 0; fx.eye = 0; world.doors.forEach(d => { d.open = d.want = 0; }); ghost.root.visible = false; endT = 0; marks = []; $('marks').textContent = '';
-  scares.reset(); me.hide = -1; forgetDeaths(); hands.root.visible = true; hands.color(p.s); legs.color(p.s); places = relicPlaces(); relicI = -1; dropRelic(); outT = 9; me.do = null; me.aid = 0; world.lamps.forEach(HOME_LAMP); world.doors.forEach(d => { d.v = 0; d.slow = false; }); tale.begin(world.ch || 1, s.in); onSnap(s); mode = 'play'; show(null); $('hud').hidden = false; document.body.classList.add('play'); touchUI(input.touch); input.setActive(true); sound.start(); sound.bell(.5); store.set('name', $('name').value);
+  scares.reset(); me.hide = -1; forgetDeaths(); hands.root.visible = true; hands.color(p.s); legs.color(p.s); places = relicPlaces(); relicI = -1; dropRelic(); outT = 9; me.do = null; me.aid = 0; world.lamps.forEach(HOME_LAMP); world.doors.forEach(d => { d.v = 0; d.slow = false; }); tale.begin(world.ch || 1, s.in); onSnap(s); mode = 'play'; { const p = s.p.find(q => q.id === net.id); Object.assign(start, { x: me.x, z: me.z, g: floorY(me.x, me.z), slot: p?.s || 0 }); if (tale.on) cut.begin(world.ch || 1, start, tale.left); } show(null); $('hud').hidden = false; document.body.classList.add('play'); touchUI(input.touch); input.setActive(true); sound.start(); sound.bell(.5); store.set('name', $('name').value);
   opener = () => say('The village register was torn in four. Find the pages and the shrine key, then break the seal on the torii behind you.', 9);
   if (!tale.on) opener();
 }
@@ -177,7 +189,9 @@ function onEvent(e) {
   if (e.type === 'pickup' || e.type === 'relic') gest(e.id, 'take'); else if (e.type === 'flare' || e.type === 'stone' || e.type === 'candy') gest(e.id, e.type);
   switch (e.type) {
     case 'intro_vote': tale.wait.textContent = `${e.n} of ${e.of} want to skip`; break;
-    case 'intro_end': tale.end(); me.pitch = 0; opener?.(); break;
+    case 'intro_start': break;
+    case 'intro_skip': cut.skipped = true; // one blink, then the same as when it ends by itself
+    case 'intro_complete': tale.end(); me.pitch = 0; opener?.(); break;
     case 'beat': storyBeat(e); break;
     case 'relic': { const q = STORY[world.ch || 1].relic; (sound.relic || sound.coin).call(sound, e.id === net.id ? null : { x: e.x, y: 1, z: e.z }); tale.say(e.id === net.id ? q.name : `${nameOf(e.id)} found something: ${q.name}`, q.text, 9); break; }
     case 'correct': if (me.hide < 0) { me.x = e.x; me.z = e.z; } break;
@@ -347,10 +361,11 @@ function tread(pos, x, z, vx, vz, yaw, foot, run, low) {
 }
 /** Your own legs, only while they are yours to use and you are looking low enough to see them. */
 function drawLegs(dt, playing) {
-  const on = playing && !cine && scare <= 0 && me.hide < 0 && me.state === 'up' && me.fall < .3 && me.low < .3, r = legs.root, d = wrap(me.yaw - bodyYaw); bodyYaw = on ? wrap(bodyYaw + (Math.abs(d) > 1 ? d - Math.sign(d) : 0) + (me.speed > .3 ? wrap(me.yaw - bodyYaw) * Math.min(1, dt * 10) : 0)) : me.yaw;
+  const on = playing && (!cut.on || cut.P.body) && !cine && scare <= 0 && me.hide < 0 && me.state === 'up' && me.fall < .3 && me.low < .3, r = legs.root, d = wrap(me.yaw - bodyYaw); bodyYaw = on ? wrap(bodyYaw + (Math.abs(d) > 1 ? d - Math.sign(d) : 0) + (me.speed > .3 ? wrap(me.yaw - bodyYaw) * Math.min(1, dt * 10) : 0)) : me.yaw;
   r.visible = on && me.pitch < -.12; if (!r.visible) return; const s = Math.sin(me.yaw), c = Math.cos(me.yaw), v = Math.max(.6, Math.hypot(me.vx, me.vz)); r.position.set(me.x + s * .06, me.y, me.z + c * .06); r.rotation.y = bodyYaw + Math.PI; legs.update(dt, me.bob, me.speed, -(me.vx * s + me.vz * c) / v, (me.vx * c - me.vz * s) / v);
 }
 function movePlayer(dt) {
+  if (cut.on) { input.read(); const ox = me.x, oz = me.z, P = (cut.update(INTRO - tale.left, dt), cut.P), k = 1 / Math.max(dt, .004), far = Math.hypot(P.x - ox, P.z - oz) > 1.5; me.dyaw = far ? 0 : clamp(wrap(P.yaw - me.yaw), -.08, .08); me.dpitch = far ? 0 : clamp(P.pitch - me.pitch, -.06, .06); me.vx = far ? 0 : (P.x - ox) * k; me.vz = far ? 0 : (P.z - oz) * k; me.x = P.x; me.z = P.z; me.y = P.g; me.yaw = P.yaw; me.pitch = P.pitch; me.speed = P.gait ? P.speed : 0; me.run = P.gait > 1; me.moving = false; me.fall = 0; me.accel = 0; if (P.gait) { me.bob = P.bob; me.step += P.speed * dt; const stride = me.run ? 1.15 : .78; if (me.step > stride) { me.step %= stride; sound.step(null, 'X', me.run, false, 0); if (Math.random() < .5) sound.rustle(null, true); } } return; }
   if (tale.on) { input.read(); const w = tale.wake; me.vx = me.vz = me.speed = 0; me.moving = me.run = false; me.dyaw = me.dpitch = 0; me.pitch = tale.shot ? -.9 * (1 - w * w * (3 - 2 * w)) : 0; return; }
   const i = input.read(); let dyaw = i.dx, dpitch = i.dy; if (mode !== 'play' || scare > 0 || cine) dyaw = dpitch = 0; me.yaw = wrap(me.yaw + dyaw); const p0 = me.pitch; me.pitch = clamp(me.pitch + dpitch, -1.45, 1.45);
   let ax = 0, az = 0, run = false; if (mode === 'play' && (me.state === 'up' || me.state === 'down' && !me.held) && scare <= 0 && me.hide < 0 && !cine) { run = me.state === 'up' && i.run && !me.winded && i.y < .3 && Math.hypot(i.x, i.y) > .5; if (run && me.crouch) toggleCrouch(); const v = me.state !== 'up' ? RULES.crawl : me.crouch ? RULES.crouch : run ? RULES.sprint : RULES.walk * (i.y > .3 ? .8 : 1), s = Math.sin(me.yaw), c = Math.cos(me.yaw), W = tileAt(me.x, me.z) === '~' ? .8 : tileAt(me.x, me.z) === ',' ? .9 : 1; ax = (i.x * c + i.y * s) * v * W; az = (-i.x * s + i.y * c) * v * W; }
@@ -377,7 +392,7 @@ function frame(now) {
   if (!built) { lastT = now; return; }
   const real = Math.max(.001, (now - lastT) / 1000 || .016), raw = Math.min(.1, real); lastT = now; step(raw, now, real); post.render(scene, cam, fx, raw); if (mode === 'play' && !cine) watchSpeed(raw);
 }
-const staged = () => mode === 'title' || tale.shot === 0;
+const staged = () => mode === 'title' || (!cut.on && tale.shot === 0);
 function step(dt, now, real = dt) {
   if (mode === 'play') tale.update(dt, snap?.in); outT += dt; tickGest(me, dt); { const d = me.state === 'up' && input.hold && snap && net ? snap.p.find(p => p.st === 'down' && !p.k && p.id !== net.id && Math.hypot(p.x - me.x, p.z - me.z) < RULES.reach) : null; me.aid = d && mode === 'play' ? 1 : 0; me.prog = d ? d.rv : 0; } if (relicO) relicO.userData.glint.material.opacity = .1 + .1 * Math.max(0, Math.sin(time * 1.7)) ** 6;
   time += dt; U.uTime.value = time; const playing = mode === 'play' || mode === 'pause' || mode === 'end'; if (net && (mode === 'play' || (!net.solo && playing))) net.update(dt); if (playing) movePlayer(dt);
@@ -386,11 +401,12 @@ function step(dt, now, real = dt) {
   // -- him
   let g = null, act = null; const R = ghost.root; if (playing && buf.length) { const { a, b, k } = sample(now); if (snap.g && b.g) { const f = a.g || b.g, jump = Math.hypot(b.g.x - f.x, b.g.z - f.z) > 3; g = G0; g.x = jump ? b.g.x : lerp(f.x, b.g.x, k); g.z = jump ? b.g.z : lerp(f.z, b.g.z, k); g.yaw = b.g.yaw; act = b.g.m; g.mode = act; if (jump || !R.visible) { R.position.set(g.x, floorY(g.x, g.z), g.z); R.rotation.y = g.yaw; } }
     // teammates
-    for (const p of b.p) { const m = mates.get(p.id); if (!m) continue; let f = p; for (const q of a.p) if (q.id === p.id) f = q; const hop = Math.hypot(p.x - f.x, p.z - f.z) > 4, x = hop ? p.x : lerp(f.x, p.x, k), z = hop ? p.z : lerp(f.z, p.z, k), sp = Math.hypot(x - m.x, z - m.z) / dt; m.speed = damp(m.speed, Math.min(sp, 5), 10, dt); m.x = x; m.z = z; m.yaw += wrap(p.yaw - m.yaw) * Math.min(1, dt * 12); m.pitch = damp(m.pitch, p.pt, 12, dt); m.st = p.st; tickGest(m, dt); { let n = 0; if (p.st === 'up') for (const q of b.p) if (q.st === 'down' && q.rv > 0 && Math.hypot(q.x - p.x, q.z - p.z) < RULES.reach + .3) n = 1; m.aid = n; } const r = m.a.root; r.visible = p.st !== 'taken' && p.h < 0; m.a.R.lantern.visible = !m.drop.on; const K = kills.get(p.id), sink = K?.ev.type === 'player_killed' ? Math.max(0, K.t - 2.6) * .5 : 0; r.position.set(x, floorY(x, z) - sink, z); r.rotation.y = m.yaw + Math.PI; const A2 = m.act; A2.speed = m.speed; A2.pitch = m.pitch; A2.crouch = p.cr; A2.lantern = !!p.l && !m.drop.on && p.h < 0; A2.state = poseOf(p); A2.act = m.do; A2.aid = m.aid; const on = m.a.update(dt, time + p.s * 9, A2), fl = m.drop.on ? m.drop.glow : on * (.88 + .12 * Math.sin(time * 10 + p.s * 3) * Math.sin(time * 6.7)); m.at.copy(m.drop.on ? lightOf(m.drop) : m.a.lampPos); m.on = fl;
+    for (const p of b.p) { const m = mates.get(p.id); if (!m) continue; let f = p; for (const q of a.p) if (q.id === p.id) f = q; const hop = Math.hypot(p.x - f.x, p.z - f.z) > 4, x = mateX(p, hop ? p.x : lerp(f.x, p.x, k)), z = mateZ(p, hop ? p.z : lerp(f.z, p.z, k)), sp = Math.hypot(x - m.x, z - m.z) / dt; m.speed = damp(m.speed, Math.min(sp, 5), 10, dt); m.x = x; m.z = z; m.yaw += wrap(mateYaw(p) - m.yaw) * Math.min(1, dt * 12); m.pitch = damp(m.pitch, p.pt, 12, dt); m.st = p.st; tickGest(m, dt); { let n = 0; if (p.st === 'up') for (const q of b.p) if (q.st === 'down' && q.rv > 0 && Math.hypot(q.x - p.x, q.z - p.z) < RULES.reach + .3) n = 1; m.aid = n; } const r = m.a.root; r.visible = p.st !== 'taken' && p.h < 0; m.a.R.lantern.visible = !m.drop.on; const K = kills.get(p.id), sink = K?.ev.type === 'player_killed' ? Math.max(0, K.t - 2.6) * .5 : 0; r.position.set(x, gy(x, z) - sink, z); r.rotation.y = m.yaw + Math.PI; const A2 = m.act; A2.speed = m.speed; A2.pitch = m.pitch; A2.crouch = p.cr; A2.lantern = !!p.l && !m.drop.on && p.h < 0; A2.state = poseOf(p); A2.act = m.do; A2.aid = m.aid; const on = m.a.update(dt, time + p.s * 9, A2), fl = m.drop.on ? m.drop.glow : on * (.88 + .12 * Math.sin(time * 10 + p.s * 3) * Math.sin(time * 6.7)); m.at.copy(m.drop.on ? lightOf(m.drop) : m.a.lampPos); m.on = fl;
       m.step += m.speed * dt; if (m.step > (p.sp ? 1.15 : p.cr ? .6 : .78)) { m.step = 0; if (p.st === 'up') { SP.x = x; SP.y = r.position.y + .1; SP.z = z; m.foot = -(m.foot || 1); tread(SP, x, z, -Math.sin(m.yaw) * m.speed, -Math.cos(m.yaw) * m.speed, m.yaw, m.foot, p.sp, p.cr); if (!p.cr) sound.rustle(SP); } } const vc = sound.voices.get(p.id); if (vc) sound.place(vc.p, x, r.position.y + 1.5, z); } }
   if (staged()) { g = G0; g.x = TT.her[0]; g.z = TT.her[1]; g.yaw = TT.her[2]; g.mode = act = 'patrol'; }
+  if (cut.on) { const h = cut.her; g = h ? G0 : null; if (h) { g.x = h.x; g.z = h.z; g.yaw = h.yaw; act = g.mode = h.mode; R.position.set(h.x, h.y, h.z); R.rotation.y = h.yaw; } }
   let gd = g ? Math.hypot(g.x - me.x, g.z - me.z) : 99; R.visible = !!g; if (g) { R.position.set(g.x, damp(R.position.y, floorY(g.x, g.z), 9, dt), g.z); R.rotation.y += wrap(g.yaw - R.rotation.y) * Math.min(1, dt * (act === 'lunge' ? 20 : 6)); }
-  const seen = scares.update(dt, mode === 'play' && opt.jumps && me.state === 'up' && !cine && me.hide < 0 && scare <= 0 && gd > 15 && !['stalk', 'windup', 'lunge'].includes(act)); if (seen) { g = G0; g.x = seen.x; g.z = seen.z; g.yaw = seen.yaw; act = g.mode = seen.bare ? 'raise' : 'look'; if (seen.bare && ghost.st.now !== 'raise') ghost.strike(); gd = Math.hypot(g.x - me.x, g.z - me.z); R.visible = true; R.position.set(g.x, floorY(g.x, g.z), g.z); R.rotation.y = g.yaw; }
+  const seen = scares.update(dt, mode === 'play' && !tale.on && opt.jumps && me.state === 'up' && !cine && me.hide < 0 && scare <= 0 && gd > 15 && !['stalk', 'windup', 'lunge'].includes(act)); if (seen) { g = G0; g.x = seen.x; g.z = seen.z; g.yaw = seen.yaw; act = g.mode = seen.bare ? 'raise' : 'look'; if (seen.bare && ghost.st.now !== 'raise') ghost.strike(); gd = Math.hypot(g.x - me.x, g.z - me.z); R.visible = true; R.position.set(g.x, floorY(g.x, g.z), g.z); R.rotation.y = g.yaw; }
   if (!cine) for (const K of kills.values()) if (K.t < 2.8) { const e = K.ev, k = clamp((K.t - .02) / .3, 0, 1), a = Math.atan2(e.gx - e.x, e.gz - e.z), tx = e.x + Math.sin(a) * 1.12, tz = e.z + Math.cos(a) * 1.12; g = G0; g.x = lerp(e.gx, tx, k); g.z = lerp(e.gz, tz, k); act = g.mode = K.t < 1.2 ? 'raise' : K.t < 2 ? 'chop' : 'stuck'; gd = Math.hypot(g.x - me.x, g.z - me.z); R.visible = true; R.position.set(g.x, floorY(g.x, g.z), g.z); R.rotation.y = a + Math.PI; }
 
   // -- camera
@@ -403,6 +419,7 @@ function step(dt, now, real = dt) {
   }
   if (me.hide >= 0 && playing && !cine) { const h = spotOf(me.hide), y = outYaw(h), k = clamp(me.hideT / .45, 0, 1), q = k * k * (3 - 2 * k), br = wasHolding ? 0 : Math.sin(time * 2.7) * .004; me.yaw = y + clamp(wrap(me.yaw - y), -.62, .62); me.pitch = clamp(me.pitch, -.42, .42); eyeOf(h, V); cam.position.lerpVectors(V2.set(h.x + h.dx * .8, V.y + .25 * (1 - q), h.z + h.dz * .8), V, q); cam.position.y += br; cam.position.x += Math.sin(time * 41) * .0012 * fx.dread; cam.rotation.set(me.pitch, me.yaw, me.roll); }
   if (scare > 0) { const y = cam.rotation.y; cam.rotation.x = damp(cam.rotation.x, .08, 20, .05); cam.rotation.z = 0; R.visible = true; act = scare > .3 ? 'raise' : 'chop'; R.position.set(cam.position.x - Math.sin(y) * .92, me.y, cam.position.z - Math.cos(y) * .92); R.rotation.y = y; g = G0; gd = 1; }
+  if (cut.on) cut.lens(cam, baseFov());
   if (cine) { cine.stage(R); act = cine.p.mode; } drawLegs(dt, playing);
   if (g && playing && Math.hypot(g.x - herX, g.z - herZ) > .6) { herX = g.x; herZ = g.z; if (gd < 18 && waterAt(T.noise, g.x, g.z).k > .3) ripple(g.x, g.z, .5); }
   if (me.hide >= 0 && !cine && snap?.g?.m === 'listen' && snap.g.tg === net.id && R.visible) { const h = spotOf(me.hide), sway = Math.sin(time * .9) * .1; listenT += dt; R.position.set(h.x + h.dx * 1.12 + h.dz * sway, floorY(h.x + h.dx, h.z + h.dz), h.z + h.dz * 1.12 - h.dx * sway); R.rotation.y = Math.atan2(-h.dx, -h.dz); } else listenT = 0; // he stops outside, and leans in
@@ -411,7 +428,7 @@ function step(dt, now, real = dt) {
   let rimK = 0; if (cine) { rimK = cine.pin(ghost, RIM); cine.lens(lensKit); } if (!R.visible && !cine) gl.intensity = 0; cam.updateMatrixWorld(true); if (playing) tickHidden(dt); else { peek.show(null); document.body.classList.remove('hid'); }
 
   // -- lights
-  HD.dyaw = me.dyaw || 0; HD.dpitch = me.dpitch || 0; HD.pitch = me.pitch; HD.bobX = bobX * 20; HD.bobY = bobY * 14; HD.accel = me.accel || 0; HD.on = (!tale.on || tale.wake > .3) && me.lantern && me.hide < 0 && (me.state === 'up' ? gloom() < .5 : cine?.p.lamp > .5); HD.dread = fx.dread * 100; HD.do = me.do; HD.aid = me.aid; HD.prog = me.prog || 0; HD.run = me.run ? 1 : 0; HD.bob = me.bob; HD.low = ['mobile', 'low'].includes(quality()); HD.down = cine ? cine.t > .3 : me.aid || me.state !== 'up' || me.hide >= 0 || scare > 0;
+  HD.dyaw = me.dyaw || 0; HD.dpitch = me.dpitch || 0; HD.pitch = me.pitch; HD.bobX = bobX * 20; HD.bobY = bobY * 14; HD.accel = me.accel || 0; HD.on = (!tale.on || (cut.on ? cut.P.light > 0 : tale.wake > .3)) && me.lantern && me.hide < 0 && (me.state === 'up' ? gloom() < .5 : cine?.p.lamp > .5); HD.dread = fx.dread * 100; HD.do = me.do; HD.aid = me.aid; HD.prog = me.prog || 0; HD.run = me.run ? 1 : 0; HD.bob = me.bob; HD.low = ['mobile', 'low'].includes(quality()); HD.down = cine ? cine.t > .3 : me.aid || me.state !== 'up' || me.hide >= 0 || scare > 0;
   const fl = (hands.root.visible = mode !== 'title' && !staged()) ? hands.update(dt, time, HD) : 0; lamp.position.copy(hands.flamePos); if (staged()) lamp.position.set(TT.x - .4, groundY(TT.x, TT.z) + 1, TT.z - 1.4); lamp.intensity = staged() ? 13 : 21 * (roomK = damp(roomK, isRoom(tileAt(me.x, me.z)) ? .55 : 1, 3, dt)) * fl * (gd < 9 ? 1 - .35 * (1 - gd / 9) * Math.abs(Math.sin(time * 19) * Math.sin(time * 7.3)) : 1); shadowTick++; if (tier().lampEvery && !(cine && !tier().vol) && shadowTick % tier().lampEvery === 0) lamp.shadow.needsUpdate = true;
   if (cine && cine.t > .3) { lamp.color.copy(RIMC); lamp.position.copy(RIM.position); lamp.intensity = rimK * 1.2; } else if (myDrop.on && !cine) { lamp.position.copy(lightOf(myDrop)); lamp.intensity = 10 * myDrop.glow; }
   litLamps(); const act2 = lit.q.pool + lit.n, lim = NEAR.length > act2 ? NEAR[act2].d : 99; for (let i = 0; i < pool.length; i++) { const p = pool[i], l = i < act2 ? NEAR[i] : null; if (!l) { p.intensity = 0; continue; } p.position.set(l.x, l.y, l.z); p.color.setHex(l.c); if (l.mate) { p.intensity = l.i * 2.3 * l.f * clamp((17 - l.d * 2) / 5, 0, 1); continue; } if (l.flare) { p.intensity = l.i * 2.3; continue; } const n = l.x * 1.7 + l.z, gut = .82 + .18 * Math.sin(time * 9 + n) * Math.sin(time * 5.3 + n * 2), dead = g && Math.hypot(l.x - g.x, l.z - g.z) < 5 ? .22 + .3 * Math.random() : 1; l.f = damp(l.f ?? 1, dead, 8, dt); p.intensity = l.i * 2.3 * gut * l.f * (1 - gloom() * .9) * clamp((lim - l.d) / 2.5, 0, 1); }
@@ -428,6 +445,7 @@ function step(dt, now, real = dt) {
   // -- nerve and the lens
   const hunted = act === 'stalk' || act === 'windup' || act === 'lunge', dread = !playing || mode === 'end' || me.state === 'taken' ? 0 : me.state === 'down' ? .7 - .28 * clamp((me.bleed || 0) / RULES.bleedSeconds, 0, 1) + .05 * Math.sin(time * 5) : (me.target || 0) / 100; fx.spirit = damp(fx.spirit || 0, playing && mode !== 'end' && me.state === 'taken' && !cine ? 1 : 0, 4, dt); fx.dread = damp(fx.dread, dread, 3, dt); const vis = g && playing && gd < 12 && lineOfSight(me.x, me.z, g.x, g.z), near = g && playing ? clamp(1 - gd / 9, 0, 1) * (vis ? 1 : .45) : 0; fx.near = damp(fx.near, Math.max(near, scare > 0 ? 1 : 0), 5, dt); const burst = Math.sin(time * 3.1) * Math.sin(time * 1.9 + 2) > .55 ? near * .35 : 0; fx.glitch = (opt.calm ? .15 : 1) * clamp(Math.max(burst, glitchT > 0 && scare <= 0 ? .5 : 0, scare > 0 ? .16 : 0), 0, 1); fx.trail = opt.calm ? 0 : clamp(d2 * .5 + near * (hunted ? .55 : .25) + (scare > 0 ? .1 : 0), 0, .8); fx.blur = opt.calm ? 0 : 1 + near;
   const eye = mode === 'end' ? .001 : playing && scare > 0 ? 1.4 : playing && me.state === 'down' ? .5 + .45 * clamp((me.bleed || 0) / RULES.bleedSeconds, 0, 1) : 1; fx.eye = damp(fx.eye, eye, eye >= 1 ? scare > 0 ? 12 : 1.6 : 1.8, dt); if (fx.eye > .985) fx.eye = 1;
+  if (cut.on) { const P = cut.P; fx.eye = P.eye; fx.blur = opt.calm ? 0 : P.blur; fx.trail = opt.calm ? 0 : P.trail; fx.dread = P.dread; fx.near = fx.glitch = 0; }
   if (cine) cine.grade(fx, dt); const sp = parts.sparks.material.uniforms; if (g) sp.uAt.value.copy(R.position).setY(R.position.y + .2); sp.uAmt.value = g && !opt.calm && mode !== 'title' ? clamp((1 - gd / 11) * .1 + fx.glitch * .35, 0, .5) : 0; parts.sparks.visible = sp.uAmt.value > .005; parts.burn.visible = burnAge < 3;
 
   if (playing) { HS.x = cam.position.x; HS.y = cam.position.y; HS.z = cam.position.z; HS.yaw = cam.rotation.y; HS.dread = fx.dread; HS.ghost = g && R.visible ? g : null; if (g) g.y = R.position.y; HS.indoor = isRoom(tileAt(me.x, me.z)); HS.low = me.state === 'down' ? 2 : me.crouch ? 1 : 0; HS.water = Math.hypot(me.x - 42, me.z - 38) < 9 ? 1 : 0; sound.update(dt, HS); if (mode === 'play') drawHud(dt); }

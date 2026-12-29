@@ -4,7 +4,8 @@ export const relicPlaces = () => SPOTS.map(s => ({ x: s.x, z: s.z, y: s.y ?? flo
 export const STORY = {
   1: {
     kanji: '杉澤村', place: 'Aomori, a road that is not on the map', record: 'Registry status',
-    intro: ['One winter before the war, a man in Sugisawa took his axe from house to house. Then he went home.', 'The prefecture tore up the register and took the village off the map. It is easier to lose a place than explain it.', "One of you had a grandmother who was born here. You want her name back.", 'He hears running. He walks past a dark lantern in tall grass. If somebody falls, go back for them.'],
+    // from, to (seconds into the opening), words; anything after | is the translation
+    intro: [[0.4, 4.4, "One winter before the war, a man in Sugisawa took his axe from house to house. Then he went home."], [5.2, 8.6, "進入此處者不保證性命安全|Whoever enters here: your life is not guaranteed."], [10.2, 13.2, "The village was struck off every map. One of you had a grandmother who was born here."], [13.5, 16.2, "He hears running. He walks past a dark lantern in tall grass."]],
     relic: { take: 'Take the name tablet', name: 'His name tablet', text: 'A mortuary tablet, carved but never placed. It has his name on it. Nobody would carry it down.', kind: 'tablet' },
     beats: [
       { on: (e, s) => e.type === 'pickup' && e.kind === 'page' && s.pages >= 1, from: 'The first page', text: 'Eleven households. One steady line through each. The clerk did not lift his pen.', fx: 'lamps' },
