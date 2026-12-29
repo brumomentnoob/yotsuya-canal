@@ -115,5 +115,13 @@ The same rules file runs on the server and in solo mode. Clients predict their o
 - `client/src/handshape.js` builds one continuous hand (wrist, palm, five fingers with three joints each, nails) in a background worker. `hand.js` adds the skeleton, skin and grips. `arms.js` holds the sleeves, your own gestures and everyone else's.
 - `shared/story.js` is the script: opening, four story beats, the keepsake and the endings. `shared/tale.js` runs it on the server, so everybody sees the same thing.
 - **True escape:** carry out the keepsake, and everybody who came in walks out. **Cursed exit:** you got out, but the keepsake or a person was left behind.
-- New messages: `act: skip` (the host skips the opening for all; guests vote). New events: `intro_vote`, `intro_end`, `beat`, `relic`. `won` and `lost` now carry `end`, `relic`, `beats`, `t` and `team`. Snapshots add `in`, `bt` and `rl`.
+- New messages: `act: skip` (the host skips the opening for all; otherwise more than half must ask). New events: `intro_start`, `intro_vote`, `intro_skip`, `intro_complete`, `beat`, `relic`. `won` and `lost` now carry `end`, `relic`, `beats`, `t` and `team`. Snapshots add `in`, `bt` and `rl`.
 - Mobile and Battery use a lighter hand without fine skin detail, and fingers snap to their pose instead of easing.
+
+## The opening
+
+Both chapters open in a boat: hanging lanterns, a water gate that drops behind you, an oar that snaps, and you come round on the landing.
+
+- `client/src/cutscene.js` plays it, `client/src/reels.js` holds the shots, props and sound cues. The picture depends only on the time left, which every snapshot carries (`in`), so all players see the same second.
+- Its last frame is the first frame of the game: same place, same direction, no loading. Somebody who joins with less than 3 seconds to go steps straight into the game.
+- `handOff()` in `main.js` is the one place that ends it. It restores position, view, field of view, blur and eyelids, and removes every prop, lamp and sound, whether it was skipped, finished or left.
