@@ -1,0 +1,10 @@
+import fs from 'fs'; import {execFileSync as x} from 'child_process'; import {geoAzimuthalEqualArea as A} from 'd3-geo';
+let t=fs.readFileSync('template.html','utf8'); const P=A().center([138.5,35.7]).rotate([-138.5,-35.7]).scale(1700).translate([2500,-1930]);
+const chars=[...new Set(t)].filter(c=>c.charCodeAt(0)>31).join(''), more='一二三四五六七八九十百千万神社寺墓鬼霊幽怨呪村山川海森沼橋井戸屋敷病院学校電車廃墟人形雨雪夜闇赤白黒北南東西京都大阪府縣県道島町新古怪談女男子';
+const latin=Array.from({length:95},(_,i)=>String.fromCharCode(32+i)).join('')+'–’“”…ōūāŌé', kana=Array.from({length:0x60},(_,i)=>String.fromCharCode(0x3041+i)).join('')+Array.from({length:0x5c},(_,i)=>String.fromCharCode(0x30a1+i)).join('');
+const jp=t.match(/(?:jp|SEAS)[^\n]*/g).join('')+'怪談地図未解決封鎖中進入遊戲敬請期待日本海太平洋'+more, sub=(f,s)=>{fs.writeFileSync('/tmp/c.txt',s);x('pyftsubset',['fonts/'+f,'--text-file=/tmp/c.txt','--flavor=woff2','--layout-features=kern,vert,vrt2','--output-file=/tmp/o.woff2']);const b=fs.readFileSync('/tmp/o.woff2');console.log(f,b.length);return `url(data:font/woff2;base64,${b.toString('base64')}) format("woff2")`};
+const body=latin+kana+chars.replace(/[^\u3000-\u9fff]/g,'');
+const css=`@font-face{font-family:Boku;font-display:swap;src:${sub('YujiBoku-Regular.ttf',jp+kana+'ヶ')}}\n@font-face{font-family:Shippori;font-weight:500;font-display:swap;src:${sub('ShipporiMincho-Medium.ttf',body)}}\n@font-face{font-family:Shippori;font-weight:700;font-display:swap;src:${sub('ShipporiMincho-Bold.ttf',latin+chars.replace(/[^\u3000-\u9fff]/g,''))}}`;
+const L=JSON.parse(fs.readFileSync('lines.json')), o=P([138.5,35.7]);
+const data={origin:o.map(v=>+v.toFixed(3)),box:[150,-10,460,480],pref:JSON.parse(fs.readFileSync('pref.json')),hills:L.hills,sea:L.sea,relief:'data:image/webp;base64,'+fs.readFileSync('relief.webp').toString('base64')};
+t=t.replace('/*FONTS*/',()=>css).replace('/*DATA*/',()=>'const MAPDATA = '+JSON.stringify(data)+';'); fs.writeFileSync('haunted-japan-map.html',t); console.log('html',t.length);

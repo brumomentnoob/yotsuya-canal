@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Haunted Japan Map</title>
+<meta name="claude:search" content="An atmospheric night map of Japan that launches three browser horror games. Tap a glowing pin to open a case file with the legend, players, chapters and one survival rule, then play or copy the link. Dark woodblock look with mist, wind and temple bells. A game hub, launcher or landing page.">
+<meta name="description" content="Three Japanese ghost stories you can play in the browser with friends. Pick a place on the map.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b101c">
+<style>
+/*FONTS*/
+:root{--sea:#0b101c;--night:#080b13;--bone:#e6dcc6;--ash:#a39a88;--torii:#c8321f;--ember:#ff6a3c;--paper:#c5b48f;--ink:#1c1510;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);
+--brush:"Boku","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;--text:"Shippori","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{color-scheme:dark;background:var(--sea);color:var(--bone);font:500 16px/1.55 var(--text);-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+button,a{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:2px solid var(--ember);outline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0;height:100dvh;touch-action:none;cursor:grab;overflow:hidden;user-select:none;-webkit-user-select:none}#stage.drag{cursor:grabbing}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%}#fx{pointer-events:none}
+.mist{position:absolute;inset:-300px 0 -300px -1600px;pointer-events:none;background-size:900px 900px;opacity:.5;animation:drift 90s linear infinite;will-change:transform}
+.mist.b{background-size:1500px 1500px;opacity:.42;animation-duration:150s;animation-direction:reverse}
+@keyframes drift{to{transform:translate3d(900px,0,0)}}.mist.b{animation-name:drift2}@keyframes drift2{to{transform:translate3d(1500px,0,0)}}
+.grain{position:absolute;inset:-100px;pointer-events:none;opacity:.13;background-size:180px;animation:grain .9s steps(1) infinite}
+@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-60px,40px)}40%{transform:translate(50px,-70px)}60%{transform:translate(-30px,-50px)}80%{transform:translate(70px,30px)}}
+.dark{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 70% at 50% 48%,transparent 45%,#05070dcc 100%),linear-gradient(#05070dc0,transparent 22%)}
+#pins{position:absolute;inset:0;pointer-events:none}
+.pin{position:absolute;left:0;top:0;width:0;height:0;border:0;padding:0;background:none;transition:opacity .35s;outline:none}
+.pin i{position:absolute;left:-22px;top:-22px;width:44px;height:44px;pointer-events:auto;border-radius:50%}
+.pin i::before{content:"";position:absolute;inset:16px;border-radius:50%;background:radial-gradient(circle,#ffe2bd 0 18%,var(--ember) 45%,var(--torii) 75%);box-shadow:0 0 10px 3px #ff5a2ca6,0 0 34px 10px #c8321f73}
+.pin i::after{content:"";position:absolute;inset:9px;border-radius:50%;border:1.5px solid var(--ember);animation:pulse 2.8s ease-out infinite}
+@keyframes pulse{0%{transform:scale(.4);opacity:.95}80%,100%{transform:scale(2);opacity:0}}
+.pin u{position:absolute;left:0;top:0;height:1.5px;transform-origin:0 50%;background:linear-gradient(90deg,var(--ember),#e6dcc655)}
+.pin b{position:absolute;pointer-events:auto;transform:translate(-50%,-50%);writing-mode:vertical-rl;padding:9px 6px 10px;font:400 21px/1 var(--brush);letter-spacing:.06em;white-space:nowrap;color:#f3e8d2;background:linear-gradient(100deg,#8e2014,#b32c1a 45%,#7a190f);border:1px solid #e9b58a80;outline:1px solid #4a0f08;box-shadow:0 5px 16px #000a,inset 0 0 12px #3d0a0580;transition:transform .25s,filter .25s}
+.pin:hover b,.pin.on b,.pin:focus-visible b{transform:translate(-50%,-50%) scale(1.1);filter:brightness(1.22)}.pin:focus-visible b{box-shadow:0 0 0 3px #ffb58c}
+.pin.shut i::before{background:#8c877c;box-shadow:0 0 8px 2px #0008;inset:17px}.pin.shut i::after{display:none}.pin.shut u{background:#8c877c80}
+.pin.shut b{font-size:16px;color:#c2bbab;background:#262a33;border-color:#6d6a6266;outline-color:#0d1017;box-shadow:0 3px 10px #0008}
+.pin.off{opacity:.1;pointer-events:none}.pin.off *{pointer-events:none}
+@media (max-width:700px){.pin b{font-size:18px;padding:8px 5px}.pin.shut b{font-size:14px;padding:7px 4px}}
+</style>
+<main id="stage" aria-label="Map of Japan with haunted places">
+  <canvas id="map"></canvas><div class="mist a"></div><div class="mist b"></div><canvas id="fx"></canvas><div class="dark"></div><div class="grain"></div>
+  <div id="pins"></div>
+</main>
+
+<style>
+header{position:fixed;z-index:3;top:0;left:0;right:0;padding:calc(18px + var(--t)) calc(24px + var(--r)) 0 calc(24px + var(--l));display:flex;align-items:start;justify-content:space-between;gap:20px;pointer-events:none}
+header>*{pointer-events:auto;transition:opacity .3s,visibility .3s}
+@media (max-width:700px) and (min-height:461px){body.reading header>*,body.reading #tools{opacity:0;visibility:hidden}}
+h1{margin:0;font:400 46px/1 var(--brush);text-shadow:0 2px 18px #000,0 0 3px #000}h1 span{display:block;margin-top:8px;font:700 19px/1.2 var(--text)}
+#tabs{display:flex;gap:2px;padding:3px;background:#0a0e18d9;border:1px solid #e6dcc62e}
+#tabs button{min-height:42px;padding:0 15px;border:0;background:none;color:var(--ash);white-space:nowrap}#tabs button[aria-pressed=true]{background:var(--bone);color:var(--ink)}#tabs button:hover[aria-pressed=false]{color:var(--bone)}
+#tools{position:fixed;z-index:3;left:calc(24px + var(--l));bottom:calc(24px + var(--b));display:flex;gap:8px;align-items:center}
+#tools button{min-width:46px;height:46px;padding:0 13px;background:#0a0e18d9;border:1px solid #e6dcc62e;display:flex;align-items:center;justify-content:center;gap:8px}#tools button:hover{border-color:#e6dcc68c}
+svg.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+@media (max-width:900px){header{flex-direction:column;gap:12px;padding-inline:calc(16px + var(--l)) calc(16px + var(--r));padding-top:calc(14px + var(--t))}h1{font-size:34px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}h1 span{font-size:16px;margin:0}
+#tabs{max-width:100%;overflow-x:auto;scrollbar-width:none}#tabs button{padding:0 8px;font-size:14.5px;flex:1 0 auto}#tools{left:calc(16px + var(--l));bottom:calc(16px + var(--b))}#zin,#zout{display:none!important}}
+@media (max-height:460px){header{flex-direction:row}h1{font-size:26px}h1 span{display:none}}
+</style>
+<header>
+  <h1 lang="ja">怪談地図<span lang="en">Haunted Japan Map</span></h1>
+  <nav id="tabs" aria-label="Show"></nav>
+</header>
+<div id="tools">
+  <button id="list" aria-expanded="false" aria-controls="dir"><svg class="ic" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>All cases</button>
+  <button id="mute" aria-pressed="false" aria-label="Sound"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="snd" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.700 7.700 0 0 1 0 11"/><path class="off" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
+  <button id="zout" aria-label="Zoom out"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="zin" aria-label="Zoom in"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+  <button id="home" hidden>Whole map</button>
+</div>
+
+<style>
+#mute .off,#mute[aria-pressed=true] .snd{display:none}#mute[aria-pressed=true] .off{display:block}
+#dir{position:fixed;z-index:4;left:calc(24px + var(--l));bottom:calc(82px + var(--b));width:min(380px,calc(100vw - 32px));max-height:min(560px,calc(100dvh - 200px));overflow-y:auto;overscroll-behavior:contain;background:#0a0e18f5;border:1px solid #e6dcc63d;box-shadow:0 20px 60px #000c;transition:opacity .2s,transform .25s,visibility 0s .25s;opacity:0;visibility:hidden;transform:translateY(14px)}
+#dir.open{opacity:1;visibility:visible;transform:none;transition:opacity .2s,transform .25s}
+#dir button{width:100%;display:grid;grid-template-columns:14px 1fr auto;gap:2px 12px;align-items:center;text-align:left;padding:13px 16px;border:0;border-top:1px solid #e6dcc61f;background:none}#dir button:first-child{border-top:0}#dir button:hover{background:#e6dcc612}
+#dir em{width:11px;height:11px;border-radius:50%;background:var(--ember);box-shadow:0 0 10px var(--torii)}#dir .shut em{background:#77736a;box-shadow:none}#dir strong{font:400 21px/1.2 var(--brush)}#dir small{grid-column:2;font-size:15px;line-height:1.35;color:var(--ash)}#dir span{font-size:15px;color:var(--ash)}#dir .shut strong{color:var(--ash)}
+@media (max-width:900px){#dir{left:calc(16px + var(--l));bottom:calc(72px + var(--b))}}
+</style>
+<nav id="dir" aria-label="All cases"></nav>
+
+<style>
+#case{position:fixed;z-index:5;right:calc(24px + var(--r));top:calc(84px + var(--t));bottom:calc(24px + var(--b));width:430px;max-width:calc(100vw - 32px);display:flex;flex-direction:column;color:var(--ink);background-color:var(--paper);box-shadow:0 26px 80px #000d,0 0 0 1px #5b4a2e,inset 0 0 70px #6b4d2370;transform:translateX(calc(100% + 60px)) rotate(2deg);visibility:hidden;transition:transform .5s cubic-bezier(.2,.8,.25,1),visibility 0s .5s;overflow:hidden}
+#case.open{transform:none;visibility:visible;transition:transform .5s cubic-bezier(.2,.8,.25,1)}
+#case:focus{outline:none}
+.scroller{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:22px 24px 14px;scrollbar-color:#6b563699 transparent}
+.top{display:grid;grid-template-columns:1fr 118px;gap:16px;padding-right:40px}
+.top h2{margin:0;font:400 44px/1.12 var(--brush);word-break:keep-all;overflow-wrap:anywhere}.top h2.long{font-size:36px}
+.top p{margin:4px 0 0;font-weight:700;font-size:19px;line-height:1.25}.top .yomi{word-break:keep-all;font-weight:500;font-size:15px;color:#4c3d29}
+.chip{height:132px;background:#171a22;border:5px solid #dccfae;box-shadow:0 5px 14px #0007;transform:rotate(2.2deg);position:relative}.chip svg{width:100%;height:100%;display:block}
+.stamp{position:absolute;left:-26px;bottom:-14px;padding:5px 7px;font:400 21px/1 var(--brush);color:#a81f12;border:2.5px solid #a81f12;background:#c5b48fd0;transform:rotate(-13deg)}.shut .stamp{color:#3d3a35;border-color:#3d3a35}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:16px 0 0;padding:12px 0 4px;border-top:1.5px solid #1c151080}dt{color:#513f28}dd{margin:0;font-weight:700}
+.chs{display:flex;flex-wrap:wrap;gap:4px 14px}
+.syn{margin:14px 0 0;font-size:17px;line-height:1.55}
+.rule{margin:24px 0 0;padding:10px 16px 12px;background:#1c1510;color:#eadfc6}.rule small{display:block;font-size:15px;color:#e2836c}.rule q{quotes:none;font:700 18px/1.45 var(--text)}
+.act{padding:14px 24px calc(18px);border-top:1.5px solid #1c151059;background:#b8a67f}
+.play{display:flex;align-items:center;justify-content:center;gap:14px;min-height:60px;text-decoration:none;color:#fff3e2;background:linear-gradient(#c23320,#94200f);box-shadow:0 4px 0 #5a1208,0 10px 24px #5a120880;font:700 21px/1 var(--text)}.play:hover{filter:brightness(1.13)}.play:active{transform:translateY(3px);box-shadow:0 1px 0 #5a1208}.play span{font:400 23px/1 var(--brush)}.play.no{background:#4b463d;box-shadow:none;color:#cfc6b2;cursor:default;filter:none;transform:none}
+.two{display:flex;gap:10px;margin-top:12px}.two>*{flex:1;min-height:46px;display:flex;align-items:center;justify-content:center;text-decoration:none;border:1.5px solid #1c1510;background:none;color:var(--ink);font-weight:700;padding:0 8px;text-align:center;line-height:1.2}.two>*:hover{background:#1c151018}
+.note{margin:10px 0 0;font-size:15px;line-height:1.4;color:#43341f}
+#shut{position:absolute;z-index:2;right:8px;top:8px;width:44px;height:44px;border:0;background:#1c1510;color:var(--bone);display:grid;place-items:center}
+#grab{display:none}
+@media (max-width:700px){#case{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;max-height:71dvh;transform:translateY(105%)}
+#grab{display:block;height:26px;flex:none;touch-action:none;cursor:grab}#grab::before{content:"";display:block;width:52px;height:5px;margin:10px auto 0;border-radius:3px;background:#1c151073}
+.scroller{padding:6px calc(18px + var(--r)) 14px calc(18px + var(--l))}.top{grid-template-columns:1fr 104px;padding-right:44px}.top h2{font-size:36px}.top h2.long{font-size:27px}.chip{height:112px}.stamp{font-size:17px}.act{padding:12px calc(18px + var(--r)) calc(14px + var(--b)) calc(18px + var(--l))}.play{min-height:56px}}
+@media (max-height:460px){#case{top:0;bottom:0;max-height:none;left:auto;width:min(430px,62vw)}#grab{display:none}.scroller{padding-top:14px}.note{display:none}.act{padding:10px 18px}.play{min-height:46px}.two{margin-top:9px}.two>*{min-height:44px}}
+</style>
+<aside id="case" tabindex="-1" aria-labelledby="ct"><button id="shut" aria-label="Close case file"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="grab"></div><div class="scroller" id="body"></div><div class="act" id="act"></div></aside>
+<div id="live" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
+<noscript><p style="position:fixed;inset:auto 0 0;padding:20px;background:#000">This map needs JavaScript.</p></noscript>
+
+<script>
+/* ───────────────────────────────────────────────────────────────────────────
+   YOUR GAMES. This is the only part you need to edit.
+   To add a game, copy a block and change it. The pin places itself from lat / lon.
+
+   url      the game's address. Leave '' while it is not ready.
+   locked   true = grey "coming soon" pin.
+   kind     'kaidan' (classic ghost story) or 'urban' (urban legend). Used by the filter.
+   pref     prefecture number, 1 Hokkaido … 13 Tokyo … 47 Okinawa. That region lights up.
+   jp       \u200b marks a good place to break a long title.
+   tag      where the name plate hangs from the pin, in pixels: [right, down].
+   ─────────────────────────────────────────────────────────────────────────── */
+const LOCATIONS = [
+  {
+    id: 'sugisawa', jp: '杉澤村', yomi: 'すぎさわむら', en: 'Sugisawa Village',
+    region: 'Aomori Prefecture 青森縣', lat: 40.75, lon: 140.9, pref: 2, tag: [58, -20],
+    kind: 'urban', legend: 'Urban legend of an erased village',
+    players: '2–4 co-op, or alone', devices: 'PC and mobile', chapters: ['Ch. 1 The erased village'],
+    synopsis: 'In the first years of Showa a man took an axe to every house in this mountain village, and then the village was taken off the maps. The torii and the warning sign are still there. So is he.',
+    rule: 'Watch where you step. He hears loose bones break.',
+    url: 'https://sugisawa-village.onrender.com',
+  },
+  {
+    id: 'yotsuya', jp: '東海道\u200b四谷怪談', yomi: 'とうかいどう\u200bよつやかいだん', en: 'Tokaido Yotsuya Kaidan',
+    region: 'Tokyo, on the Tōkaidō 東京', lat: 35.69, lon: 139.72, pref: 13, tag: [64, 46],
+    kind: 'kaidan', legend: 'Classic kaidan, first staged in 1825',
+    players: '2–4 co-op, or alone', devices: 'PC and mobile', chapters: ['Ch. 1 The canal quarter', 'Ch. 2 The flooded shrine'],
+    synopsis: 'Oiwa was poisoned by the husband she trusted, and the canal kept what was left of her. Now the lanterns of the old quarter go out one at a time. Find the ofuda and unseal the gate before the water finds you.',
+    rule: 'Hiding is not enough once she has seen you. Hold your breath.',
+    url: 'https://yotsuya-canal.onrender.com',
+  },
+  {
+    id: 'kuchisake', jp: '裂口女', yomi: 'くちさけおんな', en: 'Kuchisake-onna',
+    region: 'Gifu, then all of Japan 岐阜', lat: 35.42, lon: 136.76, pref: 21, tag: [-40, -74],
+    kind: 'urban', legend: 'Urban legend, the panic of 1979',
+    players: '2–4 co-op, or alone', devices: 'PC and mobile', chapters: ['Ch. 1 The last train', 'Ch. 2 The midnight clinic'],
+    synopsis: 'The last train has gone and the streets are empty, except for a tall woman in a red coat and a surgical mask. She has one question, and she has been asking it since 1979. The clinic where it began still has a light on.',
+    rule: 'Do not pause when she asks if she is pretty.',
+    url: 'https://am-i-pretty.onrender.com',
+  },
+  {
+    id: 'inunaki', jp: '犬鳴隧道', yomi: 'いぬなきトンネル', en: 'Inunaki Tunnel',
+    region: 'Fukuoka Prefecture 福岡縣', lat: 33.69, lon: 130.55, pref: 40, tag: [-26, -62],
+    kind: 'urban', legend: 'Urban legend', players: 'To be announced', devices: 'PC and mobile', chapters: [],
+    synopsis: 'The old tunnel was walled up with concrete blocks. People say a village lies past the far end, with a sign at its edge: the laws of Japan do not apply here.',
+    rule: 'If a white car follows you in, do not turn round.',
+    url: '', locked: true,
+  },
+  {
+    id: 'aokigahara', jp: '青木ヶ原\u200b樹海', yomi: 'あおきがはら\u200bじゅかい', en: 'Aokigahara, the sea of trees',
+    region: 'Yamanashi Prefecture 山梨縣', lat: 35.47, lon: 138.62, pref: 19, tag: [-16, 92],
+    kind: 'urban', legend: 'Legend of a forest', players: 'To be announced', devices: 'PC and mobile', chapters: [],
+    synopsis: 'A forest grown over the lava of Mount Fuji, so dense that it swallows sound. The old stories say foxes and tree spirits move the paths at dusk.',
+    rule: 'If the birds stop, stop.',
+    url: '', locked: true,
+  },
+  {
+    id: 'okiku', jp: '播州\u200b皿屋敷', yomi: 'ばんしゅうさらやしき', en: 'Okiku and the nine plates',
+    region: 'Himeji, Hyōgo Prefecture 兵庫縣', lat: 34.84, lon: 134.69, pref: 28, tag: [-8, 84],
+    kind: 'kaidan', legend: 'Classic kaidan', players: 'To be announced', devices: 'PC and mobile', chapters: [],
+    synopsis: 'A servant was thrown down the castle well over one missing plate. At night a voice in the well counts them again, from one.',
+    rule: 'Leave before she reaches nine.',
+    url: '', locked: true,
+  },
+];
+const FILTERS = [['all', 'All'], ['kaidan', 'Classic Kaidan'], ['urban', 'Urban Legend'], ['locked', 'Locked']];
+</script>
+
+<script>
+/* Map drawing data. No need to edit. Prefecture outlines: jpn-atlas (BSD-3), from the Geospatial Information Authority of Japan's Global Map. */
+/*DATA*/
+</script>
+
+<script>
+{
+const $ = s => document.querySelector(s), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const stage = $('#stage'), cv = $('#map'), g = cv.getContext('2d'), fx = $('#fx'), h = fx.getContext('2d'), panel = $('#case');
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ── places: latitude and longitude to map units (azimuthal equal-area, like the outlines) ── */
+const RAD = Math.PI / 180, [CX, CY] = MAPDATA.origin, S0 = Math.sin(35.7 * RAD), C0 = Math.cos(35.7 * RAD);
+const project = (lon, lat) => { const l = (lon - 138.5) * RAD, p = lat * RAD, c = Math.cos(p) * Math.cos(l), k = 1700 * Math.sqrt(2 / (1 + S0 * Math.sin(p) + C0 * c)); return [CX + k * Math.cos(p) * Math.sin(l), CY - k * (C0 * Math.sin(p) - S0 * c)]; };
+const places = LOCATIONS.map(d => ({ ...d, at: project(d.lon, d.lat), ready: !d.locked && /^https?:\/\/(?!YOUR-)/i.test(d.url || '') }));
+const EDGE = [[141.9, 45.5], [145.8, 43.4], [130.7, 31], [128.8, 32.7], [140.9, 35.7], [134.2, 33.2], [141.9, 39.6], [136.7, 37.5], [129.3, 34.7]].map(p => project(...p));
+const P2 = {}; for (const k in MAPDATA.pref) P2[k] = new Path2D(MAPDATA.pref[k]);
+const HILLS = MAPDATA.hills.map(d => new Path2D(d)), SEA = MAPDATA.sea.map(d => new Path2D(d));
+const SEAS = [['日本海', 135.2, 39.4, 46], ['太平洋', 143.4, 35.2, 46]].map(([t, a, b, s]) => [t, project(a, b), s]);
+const relief = new Image(); relief.onload = () => { dirty = true; }; relief.src = MAPDATA.relief;
+
+/* ── the view ── */
+let W = 0, H = 0, D = 1, rot = 0, cosr = 1, sinr = 0, home = null, view = { x: 400, y: 230, s: 1, ox: 0, oy: 0 }, dirty = true, fly = null, sel = null, lit = 0, filter = 'all';
+const small = () => W <= 700 && H > 460;
+const toScreen = ([x, y], v = view) => { const a = (x - v.x) * v.s, b = (y - v.y) * v.s; return [W / 2 + v.ox + a * cosr - b * sinr, H / 2 + v.oy + a * sinr + b * cosr]; };
+const toMap = (sx, sy, v = view) => { const a = (sx - W / 2 - v.ox) / v.s, b = (sy - H / 2 - v.oy) / v.s; return [v.x + a * cosr + b * sinr, v.y - a * sinr + b * cosr]; };
+function fit() { // on a tall screen the whole country turns a little, so it fills the page as old scroll maps did
+  const top = W <= 900 ? 132 : 60, bottom = 74, side = W <= 900 ? 34 : 70, w = W - side * 2, hh = H - top - bottom; let best = null;
+  for (let r = 0; r >= (W < H ? -.66 : 0) - 1e-6; r -= .06) { const c = Math.cos(r), s = Math.sin(r), q = EDGE.map(([x, y]) => [x * c - y * s, x * s + y * c]), xs = q.map(p => p[0]), ys = q.map(p => p[1]), a = Math.min(...xs), b = Math.max(...xs), d = Math.min(...ys), e = Math.max(...ys), k = Math.min(w / (b - a), hh / (e - d)); if (!best || k > best.k * 1.01) best = { k, r, x: (a + b) / 2, y: (d + e) / 2 }; }
+  rot = best.r; cosr = Math.cos(rot); sinr = Math.sin(rot); home = { x: best.x * cosr + best.y * sinr, y: -best.x * sinr + best.y * cosr, s: best.k, ox: 0, oy: (top - bottom) / 2 };
+}
+function size() {
+  W = stage.clientWidth; H = stage.clientHeight; D = Math.min(devicePixelRatio || 1, 2); for (const c of [cv, fx]) { c.width = W * D; c.height = H * D; } fit(); fly = null; view = sel ? focusOn(sel) : { ...home }; dirty = true;
+}
+function focusOn(p) { const m = small(), ox = m ? 0 : -(Math.min(panel.offsetWidth || 430, W - 32) + 40) / 2, oy = m ? -H * .335 : 0; return { x: p.at[0], y: p.at[1], s: Math.max(home.s * 2.5, m ? 2.4 : 4), ox: W > 700 || !m ? Math.max(ox, -W * .3) : 0, oy }; }
+function go(to, ms = 1100) { if (still) { view = { ...to }; fly = null; dirty = true; return; } fly = { from: { ...view }, to, t: performance.now(), ms }; }
+function hold() { // keep some of Japan in sight
+  view.s = clamp(view.s, home.s * .8, home.s * 9); view.x = clamp(view.x, 200, 590); view.y = clamp(view.y, 10, 440);
+}
+function paint() {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0b101c'; g.fillRect(0, 0, cv.width, cv.height);
+  const s = view.s * D, m = [s * cosr, s * sinr, -s * sinr, s * cosr]; const o = [W / 2 + view.ox, H / 2 + view.oy]; g.setTransform(...m, o[0] * D - view.x * m[0] - view.y * m[2], o[1] * D - view.x * m[1] - view.y * m[3]);
+  const px = 1 / view.s; g.lineJoin = 'round';
+  const [X, Y] = MAPDATA.box; // glow of shallow water, then the lines a woodcutter would leave round a coast
+  SEA.forEach((p, i) => { g.lineWidth = px * [1.5, 1.2, 1, .8][i]; g.strokeStyle = `rgba(126,150,186,${[.42, .27, .17, .1][i]})`; g.stroke(p); });
+  g.save(); g.textAlign = 'center'; g.fillStyle = `rgba(150,170,205,${.13 * Math.min(1, home.s / view.s) ** 1.5})`; for (const [t, [x, y], z] of SEAS) { g.save(); g.translate(x, y); g.rotate(-rot); g.font = `400 ${z}px Boku, serif`; [...t].forEach((c, i) => g.fillText(c, 0, (i - 1) * z * 1.05)); g.restore(); } g.restore();
+  g.strokeStyle = '#04060c'; g.lineWidth = px * 5; for (const k in P2) g.stroke(P2[k]); // a heavy key-block outline
+  g.save(); const land = new Path2D(); for (const k in P2) land.addPath(P2[k]); g.fillStyle = '#6d6455'; g.fill(land); g.clip(land); if (relief.complete && relief.width) g.drawImage(relief, X, Y, MAPDATA.box[2], MAPDATA.box[3]);
+  HILLS.forEach((p, i) => { g.lineWidth = px * (i % 2 ? .9 : .65); g.strokeStyle = `rgba(22,15,9,${.42 + i * .05})`; g.stroke(p); });
+  if (lit > 0 && sel) { g.fillStyle = `rgba(6,8,14,${.52 * lit})`; g.fillRect(0, -50, 900, 850); }
+  g.restore();
+  g.lineWidth = px * .8; g.strokeStyle = 'rgba(20,13,8,.55)'; for (const k in P2) g.stroke(P2[k]);
+  if (lit > 0 && sel && P2[sel.pref]) { const p = P2[sel.pref]; g.save(); g.clip(p); g.globalAlpha = lit; if (relief.width) g.drawImage(relief, X, Y, MAPDATA.box[2], MAPDATA.box[3]); g.fillStyle = sel.locked ? 'rgba(120,120,130,.22)' : 'rgba(190,45,22,.38)'; g.fillRect(0, -50, 900, 850); g.lineWidth = px * .8; g.strokeStyle = 'rgba(22,10,6,.6)'; HILLS.forEach(q => g.stroke(q)); g.restore(); g.save(); g.globalAlpha = lit; if (!sel.locked) { g.shadowColor = '#ff5a2c'; g.shadowBlur = 22 * D; } g.lineWidth = px * 1.8; g.strokeStyle = sel.locked ? '#b9b3a4' : '#ff8155'; g.stroke(p); g.restore(); }
+  else if (lit === 0) { g.lineWidth = px * 1.1; g.strokeStyle = 'rgba(214,198,166,.5)'; g.stroke(land); }
+}
+function placePins() { const k = W <= 700 ? .82 : 1, z = clamp(view.s / home.s, 1, 1.6); for (const p of places) { const [x, y] = toScreen(p.at); p.sx = x; p.sy = y; p.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; const a = p.tag[0] * k * z, b = p.tag[1] * k * z; if (p.k !== a) { p.k = a; p.plate.style.left = a + 'px'; p.plate.style.top = b + 'px'; p.line.style.width = Math.hypot(a, b) + 'px'; p.line.style.transform = `rotate(${Math.atan2(b, a)}rad)`; } } }
+
+/* ── pins, filter, list ── */
+$('#pins').innerHTML = places.map((p, i) => `<button class="pin${p.locked ? ' shut' : ''}" data-i="${i}" aria-label="${esc(p.en)}, ${esc(p.region)}${p.locked ? ', coming soon' : ''}"><u></u><i></i><b lang="ja">${esc(p.jp)}</b></button>`).join('');
+document.querySelectorAll('.pin').forEach(e => { const p = places[e.dataset.i]; p.el = e; p.line = e.children[0]; p.plate = e.children[2]; const ring = () => p.off || (p.locked ? sound.clap() : sound.bell()); e.addEventListener('pointerenter', v => v.pointerType === 'mouse' && ring()); e.addEventListener('focus', () => e.matches(':focus-visible') && ring()); e.addEventListener('click', () => moved || open(p)); });
+$('#dir').innerHTML = places.map((p, i) => `<button data-i="${i}" class="${p.locked ? 'shut' : ''}"><em></em><strong lang="ja">${esc(p.jp)}</strong><span>${p.locked ? 'Coming soon' : p.chapters.length > 1 ? p.chapters.length + ' chapters' : '1 chapter'}</span><small>${esc(p.en)}<br>${esc(p.region)}</small></button>`).join('');
+$('#dir').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { listing(false); open(places[b.dataset.i]); } });
+const listing = on => { $('#dir').classList.toggle('open', on); $('#list').setAttribute('aria-expanded', on); if (on) sound.rustle(.5); };
+$('#list').onclick = () => listing(!$('#dir').classList.contains('open'));
+$('#tabs').innerHTML = FILTERS.map(([k, t]) => `<button data-k="${k}" aria-pressed="${k === 'all'}">${t}</button>`).join('');
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.k; for (const x of $('#tabs').children) x.setAttribute('aria-pressed', x === b); places.forEach((p, i) => { p.off = !(filter === 'all' || (filter === 'locked' ? !!p.locked : p.kind === filter)); p.el.classList.toggle('off', p.off); p.el.tabIndex = p.off ? -1 : 0; $('#dir').children[i].hidden = p.off; }); if (sel?.off) close(); });
+
+/* ── the case file ── */
+function chip(p) { const [x, y] = p.at, r = 46; return `<div class="chip"><svg viewBox="${x - r} ${y - r * 1.12} ${r * 2} ${r * 2.24}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${Object.entries(MAPDATA.pref).filter(([k]) => k != p.pref && k != 47).map(([, d]) => `<path d="${d}" fill="#4a463e" stroke="#171a22" stroke-width=".6"/>`).join('')}<path d="${MAPDATA.pref[p.pref] || ''}" fill="${p.locked ? '#8d8778' : '#b5301c'}" stroke="#e8d6b0" stroke-width=".9"/><circle cx="${x}" cy="${y}" r="3" fill="#ffe9c8"/><circle cx="${x}" cy="${y}" r="7" fill="none" stroke="#ffe9c8" stroke-width="1"/></svg><span class="stamp" lang="ja">${p.locked ? '封鎖中' : '未解決'}</span></div>`; }
+let back = null;
+function open(p) {
+  if (sel) sel.el.classList.remove('on'); sel = p; p.el.classList.add('on'); back = p.el; listing(false); sound.rustle(1);
+  $('#body').className = 'scroller' + (p.locked ? ' shut' : '');
+  $('#body').innerHTML = `<div class="top"><div><h2 id="ct" lang="ja" class="${[...p.jp].length > 3 ? 'long' : ''}">${esc(p.jp)}</h2><p>${esc(p.en)}</p><p class="yomi" lang="ja">${esc(p.yomi || '')}</p></div>${chip(p)}</div>
+    <div class="rule"><small>How to survive</small><q>${esc(p.rule)}</q></div><p class="syn">${esc(p.synopsis)}</p>
+    <dl><dt>Place</dt><dd>${esc(p.region)}</dd><dt>Legend</dt><dd>${esc(p.legend)}</dd><dt>Players</dt><dd>${esc(p.players)}</dd><dt>Plays on</dt><dd>${esc(p.devices)}</dd><dt>Chapters</dt><dd class="chs">${p.chapters.length ? p.chapters.map(c => `<span>${esc(c)}</span>`).join('') : 'Not opened yet'}</dd></dl>`;
+  $('#body').scrollTop = 0;
+  $('#act').innerHTML = p.ready ? `<a class="play" href="${esc(p.url)}" target="_blank" rel="noopener">PLAY GAME <span lang="zh-Hant">進入遊戲</span></a><div class="two"><a href="${esc(p.url)}">Play in this tab</a><button id="copy">Copy link</button></div><p class="note">The first load can take up to a minute.</p>`
+    : `<div class="play no">${p.locked ? 'COMING SOON <span lang="zh-Hant">敬請期待</span>' : 'No address yet'}</div>`;
+  const c = $('#copy'); if (c) c.onclick = () => copy(p.url, c);
+  if (p.ready) { try { fetch(p.url, { mode: 'no-cors' }).catch(() => {}); } catch { /* the page may not be allowed to */ } } // knock early, so a sleeping server is awake by the time they press play
+  panel.classList.add('open'); document.body.classList.add('reading'); $('#home').hidden = false; $('#live').textContent = p.en + ' case file open'; go(focusOn(p)); if (history.replaceState && location.protocol !== 'about:') try { history.replaceState(null, '', '#' + p.id); } catch { /* sandboxed */ }
+  setTimeout(() => sel === p && panel.focus({ preventScroll: true }), 60);
+}
+function close(fly = true) { if (!sel) return; sel.el.classList.remove('on'); const inside = panel.contains(document.activeElement); panel.classList.remove('open'); document.body.classList.remove('reading'); panel.style.transform = ''; was = sel; sel = null; if (fly) go(home, 900); $('#home').hidden = true; if (inside) back?.focus({ preventScroll: true }); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* sandboxed */ } }
+let was = null;
+async function copy(t, b) { let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); try { ok = document.execCommand('copy'); } catch { /* no clipboard */ } a.remove(); } b.textContent = ok ? 'Copied' : t.replace('https://', ''); $('#live').textContent = ok ? 'Link copied' : ''; if (ok) setTimeout(() => { b.textContent = 'Copy link'; }, 1800); }
+$('#shut').onclick = () => close(); $('#home').onclick = () => { sel ? close() : go(home, 800); $('#home').hidden = true; };
+{ let y0 = null, dy = 0; const G = $('#grab'); G.onpointerdown = e => { y0 = e.clientY; dy = 0; G.setPointerCapture(e.pointerId); panel.style.transition = 'none'; }; G.onpointermove = e => { if (y0 !== null) { dy = Math.max(0, e.clientY - y0); panel.style.transform = `translateY(${dy}px)`; } }; G.onpointerup = G.onpointercancel = () => { y0 = null; panel.style.transition = ''; if (dy > 70) close(); else panel.style.transform = ''; }; }
+
+/* ── drag, pinch, wheel, keys ── */
+const fingers = new Map(); let moved = false, start = null, tap = 0;
+const zoomAt = (sx, sy, k) => { fly = null; const m = toMap(sx, sy); view.s = clamp(view.s * k, home.s * .8, home.s * 9); const n = toMap(sx, sy); view.x += m[0] - n[0]; view.y += m[1] - n[1]; hold(); dirty = true; if (!sel) $('#home').hidden = Math.abs(view.s / home.s - 1) < .06; };
+stage.addEventListener('pointerdown', e => { if (e.button) return; fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) { moved = false; start = [e.clientX, e.clientY]; } });
+addEventListener('pointermove', e => { const f = fingers.get(e.pointerId); if (!f) return; const n = [e.clientX, e.clientY]; if (!moved && Math.hypot(n[0] - start[0], n[1] - start[1]) < 7 && fingers.size === 1) return; if (!moved) { moved = true; stage.classList.add('drag'); listing(false); }
+  fly = null; if (fingers.size === 1) { const a = toMap(...f), b = toMap(...n); view.x += a[0] - b[0]; view.y += a[1] - b[1]; hold(); if (!sel) $('#home').hidden = false; } else { const o = [...fingers].find(([k]) => k !== e.pointerId)[1], d0 = Math.hypot(f[0] - o[0], f[1] - o[1]) || 1, d1 = Math.hypot(n[0] - o[0], n[1] - o[1]); zoomAt((n[0] + o[0]) / 2, (n[1] + o[1]) / 2, d1 / d0); } fingers.set(e.pointerId, n); dirty = true; });
+const lift = e => { if (!fingers.delete(e.pointerId)) return; stage.classList.remove('drag'); if (!fingers.size && !moved && e.type === 'pointerup' && !e.target.closest?.('.pin')) { const n = performance.now(); if (n - tap < 320) { zoomAt(e.clientX, e.clientY, 1.9); tap = 0; } else { tap = n; if ($('#dir').classList.contains('open')) listing(false); } } if (!fingers.size) setTimeout(() => { moved = false; }, 0); };
+addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+stage.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0016))); }, { passive: false });
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault());
+$('#zin').onclick = () => zoomAt(W / 2 + view.ox, H / 2, 1.5); $('#zout').onclick = () => zoomAt(W / 2 + view.ox, H / 2, 1 / 1.5);
+addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) return; const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (e.key === 'Escape') { if ($('#dir').classList.contains('open')) { listing(false); $('#list').focus(); } else close(); } else if (e.key === '+' || e.key === '=') zoomAt(W / 2 + view.ox, H / 2, 1.4); else if (e.key === '-') zoomAt(W / 2 + view.ox, H / 2, 1 / 1.4);
+  else if (dir && !panel.contains(document.activeElement)) {
+    const A = document.activeElement; if (A.closest?.('#dir')) { const L = [...$('#dir').children].filter(b => !b.hidden); e.preventDefault(); L[(L.indexOf(A) + (dir[0] + dir[1]) + L.length) % L.length].focus(); return; } if (A.closest?.('#tabs,#tools')) return;
+    e.preventDefault(); const from = places.find(p => p.el === A); let best = null, bd = 1e9; if (!from) best = places.find(p => !p.off); else for (const p of places) { if (p === from || p.off) continue; const x = p.sx - from.sx, y = p.sy - from.sy, a = x * dir[0] + y * dir[1], b = Math.abs(x * dir[1]) + Math.abs(y * dir[0]); if (a > 2 && a + b * 2 < bd) { bd = a + b * 2; best = p; } } best?.el.focus({ focusVisible: true }); } });
+
+/* ── mist, grain, embers ── */
+function noise(n, oct, f) { const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n), grids = Array.from({ length: oct }, (_, o) => { const m = 4 << o; return { m, v: Float32Array.from({ length: m * m }, Math.random) }; });
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let v = 0, a = .5; for (const { m, v: G } of grids) { const u = i / n * m, w = j / n * m, a0 = u | 0, b0 = w | 0, s = u - a0, t = w - b0, S = s * s * (3 - 2 * s), T = t * t * (3 - 2 * t), a1 = (a0 + 1) % m, b1 = (b0 + 1) % m; v += a * ((G[b0 * m + a0] * (1 - S) + G[b0 * m + a1] * S) * (1 - T) + (G[b1 * m + a0] * (1 - S) + G[b1 * m + a1] * S) * T); a *= .55; } f(im.data, (j * n + i) * 4, v); } x.putImageData(im, 0, 0); return `url(${c.toDataURL()})`; }
+const fogTile = noise(256, 5, (d, i, v) => { d[i] = 150; d[i + 1] = 163; d[i + 2] = 184; d[i + 3] = clamp((v - .5) * 620, 0, 150); }); document.querySelectorAll('.mist').forEach(e => { e.style.backgroundImage = fogTile; });
+$('.grain').style.backgroundImage = noise(128, 1, (d, i) => { const v = Math.random() * 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 150; });
+panel.style.backgroundImage = noise(256, 6, (d, i, v) => { const k = (v - .5) * 150 + (Math.random() - .5) * 26; d[i] = 70; d[i + 1] = 48; d[i + 2] = 20; d[i + 3] = clamp(26 + k, 0, 110); });
+const bits = Array.from({ length: W < 700 ? 22 : 34 }, () => ({ l: 0 })); let last = 0;
+function embers(t) { const dt = Math.min(.05, (t - last) / 1000); h.setTransform(D, 0, 0, D, 0, 0); h.clearRect(0, 0, W, H); h.globalCompositeOperation = 'lighter'; const live = places.filter(p => !p.locked && !p.off); if (!live.length) return;
+  for (const b of bits) { b.l -= dt; if (b.l <= 0) { const p = live[Math.random() * live.length | 0]; b.m = b.l = 1.6 + Math.random() * 2.6; b.x = p.sx + (Math.random() - .5) * 14; b.y = p.sy; b.v = 12 + Math.random() * 22; b.p = Math.random() * 7; b.r = .6 + Math.random() * 1.3; } b.y -= b.v * dt; b.x += Math.sin(t / 600 + b.p) * 12 * dt + 5 * dt; const k = b.l / b.m; h.fillStyle = `rgba(255,${90 + 90 * k | 0},50,${Math.min(1, k * 1.5) * .8})`; h.beginPath(); h.arc(b.x, b.y, b.r, 0, 7); h.fill(); } }
+function frame(t) {
+  requestAnimationFrame(frame); if (fly) { const k = clamp((t - fly.t) / fly.ms, 0, 1), e = k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2; for (const q of ['x', 'y', 'ox', 'oy']) view[q] = fly.from[q] + (fly.to[q] - fly.from[q]) * e; view.s = fly.from.s * (fly.to.s / fly.from.s) ** e; dirty = true; if (k === 1) fly = null; }
+  const L = sel ? 1 : 0; if (lit !== L) { lit = still ? L : L > lit ? Math.min(1, lit + .05) : Math.max(0, lit - .06); if (!sel && lit > 0) lit = 0; dirty = true; }
+  if (dirty) { dirty = false; paint(); placePins(); } if (!still && t - last > 30) { embers(t); last = t; }
+}
+
+/* ── sound, all made here: wind, clappers, a temple bell, paper ── */
+const sound = (() => {
+  let c, out, wet, muted = false, n, bellAt = 0; try { muted = localStorage.getItem('hj.mute') === '1'; } catch { /* private window */ }
+  const noiseBuf = () => { const b = c.createBuffer(1, c.sampleRate * 4, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; };
+  const F = (type, f, q = 1) => Object.assign(c.createBiquadFilter(), { type }, {}) && (() => { const x = c.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; })();
+  const G = v => { const x = c.createGain(); x.gain.value = v; return x; };
+  function wake() {
+    if (c) { if (c.state !== 'running') c.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; c = new A(); out = G(muted ? 0 : .8); out.connect(c.destination); n = noiseBuf();
+    const room = c.createBuffer(2, c.sampleRate * 3, c.sampleRate); for (let k = 0; k < 2; k++) { const d = room.getChannelData(k); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3.2; } const v = c.createConvolver(); v.buffer = room; wet = G(.5); wet.connect(v); v.connect(out);
+    for (const [f, q, a, r] of [[240, .7, .16, .07], [620, 5, .035, .11], [980, 9, .013, .17]]) { const s = c.createBufferSource(), x = F('bandpass', f, q), a0 = G(0), l = c.createOscillator(), lg = G(a * .55), lf = c.createOscillator(), lfg = G(f * .28); s.buffer = n; s.loop = true; s.connect(x); x.connect(a0); a0.connect(out); l.frequency.value = r; l.connect(lg); lg.connect(a0.gain); lf.frequency.value = r * .63; lf.connect(lfg); lfg.connect(x.frequency); a0.gain.linearRampToValueAtTime(a, c.currentTime + 4); s.start(0, Math.random() * 3); l.start(); lf.start(); }
+    c.resume?.();
+  }
+  const on = () => c && !muted && c.state === 'running';
+  return { wake, get muted() { return muted; },
+    mute(v) { muted = v; try { localStorage.setItem('hj.mute', v ? '1' : '0'); } catch { /* private window */ } wake(); if (out) out.gain.setTargetAtTime(v ? 0 : .8, c.currentTime, .15); },
+    bell() { if (!on() || c.currentTime - bellAt < .7) return; bellAt = c.currentTime; const t = c.currentTime; for (const [m, a, d] of [[1, .15, 5], [2.01, .08, 3.6], [2.76, .06, 2.4], [4.1, .03, 1.4], [5.43, .018, .8]]) { const o = c.createOscillator(), e = G(0); o.frequency.value = 108 * m; e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(a, t + .008); e.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(e); e.connect(out); e.connect(wet); o.start(t); o.stop(t + d + .1); } },
+    clap() { if (!on() || c.currentTime - bellAt < .4) return; bellAt = c.currentTime; for (const dt of [0, .17]) { const t = c.currentTime + dt; for (const [f, a] of [[1750, .2], [2630, .11]]) { const o = c.createOscillator(), e = G(0); o.type = 'triangle'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * .93, t + .05); e.gain.setValueAtTime(a * (dt ? .6 : 1), t); e.gain.exponentialRampToValueAtTime(.0001, t + .075); o.connect(e); e.connect(wet); o.start(t); o.stop(t + .1); } } },
+    rustle(k) { if (!on()) return; for (let i = 0; i < 6; i++) { const t = c.currentTime + i * .045 + Math.random() * .03, s = c.createBufferSource(), x = F('bandpass', 2200 + Math.random() * 3200, .9), e = G(0); s.buffer = n; e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(.055 * k * (1 - i / 8), t + .012); e.gain.exponentialRampToValueAtTime(.0001, t + .07 + Math.random() * .07); s.connect(x); x.connect(e); e.connect(out); s.start(t, Math.random() * 3); s.stop(t + .2); } },
+    hide(v) { if (c) v ? c.suspend() : c.resume(); } };
+})();
+for (const t of ['pointerdown', 'pointerup', 'keydown', 'click']) addEventListener(t, () => sound.wake(), { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => sound.hide(document.hidden));
+const M = $('#mute'); M.setAttribute('aria-pressed', sound.muted); const label = () => M.setAttribute('aria-label', sound.muted ? 'Turn sound on' : 'Turn sound off'); label(); M.onclick = () => { sound.mute(!sound.muted); M.setAttribute('aria-pressed', sound.muted); label(); };
+
+/* ── begin ── */
+size(); let rs; addEventListener('resize', () => { cancelAnimationFrame(rs); rs = requestAnimationFrame(size); }); document.fonts?.ready.then(() => { dirty = true; }); document.fonts?.load?.('46px Boku', '日本海太平洋').then(() => { dirty = true; }).catch(() => {});
+requestAnimationFrame(frame); const linked = places.find(p => '#' + p.id === location.hash); if (linked) open(linked);
+}
+</script>
+</body>
+</html>
