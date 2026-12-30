@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Haunted Japan Map</title>
-<meta name="claude:search" content="An atmospheric night map of Japan that launches three browser horror games. Tap a glowing pin to open a case file with the legend, players, chapters and one survival rule, then play or copy the link. Dark woodblock look with mist, wind and temple bells. A game hub, launcher or landing page.">
+<meta name="claude:search" content="An atmospheric night map of Japan that launches four browser horror games. Tap a glowing pin to open a case file with the legend, players, chapters and one survival rule, then play or copy the link. Dark woodblock look with mist, wind and temple bells. A game hub, launcher or landing page.">
 <meta name="description" content="Three Japanese ghost stories you can play in the browser with friends. Pick a place on the map.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b101c">
@@ -85,7 +85,8 @@ svg.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;str
 <nav id="dir" aria-label="All cases"></nav>
 
 <style>
-#case{position:fixed;z-index:5;right:calc(24px + var(--r));top:calc(84px + var(--t));bottom:calc(24px + var(--b));width:430px;max-width:calc(100vw - 32px);display:flex;flex-direction:column;color:var(--ink);background-color:var(--paper);box-shadow:0 26px 80px #000d,0 0 0 1px #5b4a2e,inset 0 0 70px #6b4d2370;transform:translateX(calc(100% + 60px)) rotate(2deg);visibility:hidden;transition:transform .5s cubic-bezier(.2,.8,.25,1),visibility 0s .5s;overflow:hidden}
+#case{position:fixed;z-index:5;right:calc(24px + var(--r));top:calc(84px + var(--t));bottom:calc(24px + var(--b));width:430px;max-width:calc(100vw - 32px);display:flex;flex-direction:column;color:var(--ink);background-color:var(--paper);box-shadow:0 26px 80px #000d,0 0 0 1px #5b4a2e,inset 0 0 70px #6b4d2370;transform:translateX(calc(100% + 60px)) rotate(2deg);visibility:hidden;transition:transform .5s cubic-bezier(.2,.8,.25,1),visibility 0s .5s,background-color 0s .5s;overflow:hidden}
+#case:not(.open){background-color:transparent} /* Safari tints its bar with whatever is fixed at the edge, even when hidden */
 #case.open{transform:none;visibility:visible;transition:transform .5s cubic-bezier(.2,.8,.25,1)}
 #case:focus{outline:none}
 .scroller{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:22px 24px 14px;scrollbar-color:#6b563699 transparent}
@@ -156,10 +157,10 @@ const LOCATIONS = [
   {
     id: 'inunaki', jp: '犬鳴隧道', yomi: 'いぬなきトンネル', en: 'Inunaki Tunnel',
     region: 'Fukuoka Prefecture 福岡県', lat: 33.69, lon: 130.55, pref: 40, tag: [-26, -62],
-    kind: 'urban', legend: 'Urban legend', players: 'To be announced', devices: 'PC and mobile', chapters: [],
-    synopsis: 'The old tunnel was walled up with concrete blocks. People say a village lies past the far end, with a sign at its edge: the laws of Japan do not apply here.',
-    rule: 'If a white car follows you in, do not turn round.',
-    url: '', locked: true,
+    kind: 'urban', legend: 'Urban legend', players: '2–4 co-op, or alone', devices: 'PC and mobile', chapters: ['Ch. 1 The far side of the wall'],
+    synopsis: 'Your car dies outside a tunnel walled up with concrete blocks, and something carries four pieces of it through the gap. Beyond the far end lies a village with a sign: the laws of Japan do not apply here.',
+    rule: 'When headlights fill the tunnel, stand in the wall. Nobody is driving.',
+    url: 'https://inunaki-tunnel.onrender.com', locked: false,
   },
   {
     id: 'aokigahara', jp: '青木ヶ原\u200b樹海', yomi: 'あおきがはら\u200bじゅかい', en: 'Aokigahara, the sea of trees',
