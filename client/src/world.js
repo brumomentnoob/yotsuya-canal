@@ -256,7 +256,7 @@ export function buildWorld(scene, M, T) {
   B.build(M, root); root.updateMatrixWorld(true); lamps.push({ x: 33, y: HOUSES[1].y + 1.2, z: 13, c: 0xff8432, i: 1.7, candle: 1 }, { x: 14.8, y: HOUSES[2].y + 1.1, z: 28.6, c: 0xff8a3a, i: 1.3, candle: 1 });
   for (const l of lamps) if (l.candle) { const o = new THREE.Mesh(new THREE.SphereGeometry(.022, 8, 8).scale(1, 2.1, 1), new THREE.MeshBasicMaterial({ color: 0xffb060 })), g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowBlob(), color: 0xff8a3a, transparent: true, opacity: .4, depthWrite: false, blending: THREE.AdditiveBlending })); o.position.set(l.x, l.y - .06, l.z); g.position.copy(o.position); g.scale.setScalar(.55); scene.add(o, g); const c = new THREE.Mesh(new THREE.CylinderGeometry(.017, .021, .12, 8), new THREE.MeshStandardMaterial({ color: 0x9c8f76, roughness: .6, emissive: 0x3a1c08 })); c.position.set(l.x, l.y - .16, l.z); scene.add(c); }
 
-  return { root, lamps, doors, sway, sign: board, law, trees, reeds, cans, car, ghostCar, box, crows, item: itemOf(T), part: k => partOf(T, k) };
+  return { root, lamps, doors, sway, sign: board, law, trees, reeds, cans, car, ghostCar, box, crows, item: itemOf(T), part: k => partOf(T, k).clone() };
 }
 /** Something low for a thing to lie on, wherever a thing might lie. */
 function stand(B, s) {

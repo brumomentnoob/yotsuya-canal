@@ -68,10 +68,10 @@ export class Sim {
       j >= 0 ? this.drops.splice(j, 1) : this.items.splice(i, 1); if (part) { p.carry = k; if (j < 0) this.did++; } else p.flares++;
       this.emit('pickup', { id: p.id, kind: part ? 'part' : 'flare', k, first: j < 0 ? 1 : 0, x: s.x, z: s.z }); this.noise(p, 6); if (this.ghost.mode === 'dormant') this.ghost.timer = Math.min(this.ghost.timer, 6); return;
     }
-    if (!this.tryHide(p) && p.carry >= 0) { this.letGo(p); this.noise(p, 5); } // both hands free, and you can run
+    if (!this.tryHide(p) && p.carry >= 0) { const q = this.landing(p, .9); this.letGo(p, q); this.noise(p, 5); } // both hands free, and you can run
   }
   /** Whatever you were carrying stays where you fell. */
-  letGo(p) { if (p.carry < 0) return; this.drops.push({ k: p.carry, x: r2(p.x), z: r2(p.z) }); this.emit('drop', { id: p.id, k: p.carry, x: r2(p.x), z: r2(p.z) }); p.carry = -1; }
+  letGo(p, q = p) { if (p.carry < 0) return; this.drops.push({ k: p.carry, x: r2(q.x), z: r2(q.z) }); this.emit('drop', { id: p.id, k: p.carry, x: r2(q.x), z: r2(q.z) }); p.carry = -1; }
   atCar(p) {
     if (p.carry >= 0) { const k = p.carry; p.carry = -1; this.fitted[k] = 1; this.emit('fit', { id: p.id, k, n: this.pages, x: CAR.x, z: CAR.z }); this.noise(p, 9); return; }
     if (this.pages < RULES.parts) return this.emit('tell', { id: p.id, msg: `It will not start without ${this.missing().join(', ')}.` });
