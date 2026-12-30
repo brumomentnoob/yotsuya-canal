@@ -13,6 +13,7 @@ import { before, HIDE } from '../../shared/hide.js';
 import { Telling } from './telling.js';
 import { Cutscene } from './cutscene.js';
 import { Sight } from './sight.js';
+import { MiniMap } from './minimap.js';
 import * as PLAN from '../../shared/map.js';
 import { INTRO } from '../../shared/tale.js';
 import { makeKeepsake } from './keepsake.js';
@@ -27,9 +28,10 @@ import { floorY, resolve, tileAt, isMass, SPOTS, PHONE, TAXI, COINS_NEEDED, DOOR
 const put = (e, v) => { if (e.textContent !== v) e.textContent = v; };
 const $ = id => document.getElementById(id), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+let mini = null;
 const COLORS = ['#d9bb45', '#6f9bd8', '#7fb588', '#b9bdc0'];
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('aip.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('aip.' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
-const opt = { q: store.get('q', 'auto'), look: store.get('look', 1), vol: store.get('vol', .9), subs: store.get('subs', true), bright: store.get('bright', 1), jumps: store.get('jumps', true), calm: store.get('calm', matchMedia('(prefers-reduced-motion: reduce)').matches) };
+const opt = { q: store.get('q', 'auto'), look: store.get('look', 1), vol: store.get('vol', .9), subs: store.get('subs', true), bright: store.get('bright', 1), jumps: store.get('jumps', true), map: store.get('map', true), calm: store.get('calm', matchMedia('(prefers-reduced-motion: reduce)').matches) };
 /** What each graphics level pays for. lampEvery: frames between torch-shadow redraws (0 = no torch shadow). */
 const TIERS = {
   high: { pr: 1.5, msaa: 4, vol: .5, steps: 16, lamp: 1024, lampEvery: 2, pool: 4, mist: 4, parts: 1, bounce: true },
@@ -70,6 +72,7 @@ const tell = (k, t) => { $('loadBar').style.width = $('veilBar').style.width = M
 async function boot() {
   renderer = await openRenderer(); canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); renderer.setAnimationLoop(null); input?.setActive(false); document.body.classList.remove('play'); $('hud').hidden = $('touch').hidden = $('ask').hidden = true; show('title'); cannotStart(new Error('The graphics chip dropped the game. Try again to restart it.')); }); renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  mini = new MiniMap(PLAN, { marks: ch => ch === 2 ? [{ ...PLAN.EXIT, k: 'exit' }] : [{ ...PLAN.PHONE, k: 'phone' }] }); mini.show(opt.map);
   input = new Input(canvas, { use: () => me.state === 'taken' ? spect++ : net?.act('use'), candy: () => net?.act('candy'), pomade: () => net?.act('pomade'), num: n => snap?.q?.id === net?.id ? reply(order[n - 1]) : net && !net.solo && net.act('ping', ['here', 'run', 'quiet'][n - 1]), lamp: toggleLamp, ping: k => net?.act('ping', k), pause: () => mode === 'play' && pause(), talk, mode: touchUI });
   input.sens = opt.look; sound.vol = opt.vol; ui(); drawChapters(chap); touchUI(input.touch); $('entry').hidden = false; mode = 'title'; tell(.03, 'Walking out of the station'); findServer(); performance.mark('menu'); await breathe();
   const figures = import('./actors.js'), light = ['mobile', 'low'].includes(quality()), sculpt = figures.then(A => A.loadHands([light ? '2/1' : '1/1', '0/1', '3/1.22'])); let k = .05; T = makeTextures(['high', 'medium'].includes(quality()) ? 512 : 256); const pictures = T.need(chap, d => tell(k += d * .35)); atlas = signAtlas(); M = makeMaterials(T, atlas); U.uNoise.value = T.noise;
@@ -376,7 +379,7 @@ function ui() {
   $('resume').onclick = () => { mode = 'play'; document.body.classList.remove('over'); show(null); $('hud').hidden = false; touchUI(input.touch); input.setActive(true); }; $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('link').textContent); $('copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('link')); $('copy').textContent = 'Selected, now copy'; } setTimeout(() => { $('copy').textContent = 'Copy link'; }, 1800); };
   document.querySelectorAll('.chap button').forEach(b => { b.onclick = () => { const n = +b.dataset.ch; if (b.closest('.chap').dataset.room) { store.set('ch', n); net.chapter(n); } else pickWorld(n); }; });
   document.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => { const k = back; show(b.dataset.open); back = k; }; }); document.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => show(back); });
-  const bind = (id, k, get, after) => { const e = $(id); e.type === 'checkbox' ? e.checked = opt[k] : e.value = opt[k]; e.oninput = e.onchange = () => { opt[k] = get(e); store.set(k, opt[k]); after?.(); }; }; bind('sQ', 'q', e => e.value, () => { resScale = 1; if (opt.q === 'auto') { store.set('auto2', null); store.set('res2', 1); auto = isTouch() ? 'mobile' : 'medium'; } applyQuality(); }); bind('sLook', 'look', e => +e.value, () => { input.sens = opt.look; }); bind('sVol', 'vol', e => +e.value, () => { sound.vol = opt.vol; if (sound.out) sound.out.gain.value = opt.vol; }); bind('sBright', 'bright', e => +e.value, resize); bind('sJumps', 'jumps', e => e.checked); bind('sSubs', 'subs', e => e.checked); bind('sCalm', 'calm', e => e.checked);
+  const bind = (id, k, get, after) => { const e = $(id); e.type === 'checkbox' ? e.checked = opt[k] : e.value = opt[k]; e.oninput = e.onchange = () => { opt[k] = get(e); store.set(k, opt[k]); after?.(); }; }; bind('sQ', 'q', e => e.value, () => { resScale = 1; if (opt.q === 'auto') { store.set('auto2', null); store.set('res2', 1); auto = isTouch() ? 'mobile' : 'medium'; } applyQuality(); }); bind('sLook', 'look', e => +e.value, () => { input.sens = opt.look; }); bind('sVol', 'vol', e => +e.value, () => { sound.vol = opt.vol; if (sound.out) sound.out.gain.value = opt.vol; }); bind('sBright', 'bright', e => +e.value, resize); bind('sJumps', 'jumps', e => e.checked); bind('sSubs', 'subs', e => e.checked); bind('sCalm', 'calm', e => e.checked); bind('sMap', 'map', e => e.checked, () => mini?.show(opt.map));
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') pause(); });
 }
 function hud() {
@@ -431,6 +434,7 @@ setInterval(() => { if (net && !net.solo && built && (mode === 'play' || mode ==
 function frame(now) {
   if (!built) { lastT = now; return; }
   const real = Math.max(.001, (now - lastT) / 1000 || .016), raw = Math.min(.1, real); lastT = now; step(raw, now, real); lookAround(); post.render(scene, cam, fx, raw); if (mode === 'play' && !cine) watchSpeed(raw);
+  if (mode === 'play' && !tale.on) mini.draw(raw, world.ch || 1, { x: me.x, z: me.z, yaw: me.state === 'taken' ? cam.rotation.y : me.yaw }, [...mates.values()].filter(m => m.st !== 'taken').map(m => ({ x: m.x, z: m.z, st: m.st, color: COLORS[m.slot % 4] })));
 }
 const staged = () => mode === 'title' || (!cut.on && tale.shot === 0);
 function step(dt, now, real = dt) {

@@ -42,6 +42,7 @@ She walks. When she reaches you she asks わたし、きれい？, "Am I pretty?
 |---|---|---|
 | Walk, look | WASD or arrows, mouse | Left thumb, drag on the right |
 | Run | Shift | Push the stick past its ring, or Run |
+| Whole map | M | Tap the small map |
 | Answer her | 1 2 3 | Tap |
 | Torch | F | Torch |
 | Take, telephone, revive (hold) | E | Use |
