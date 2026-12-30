@@ -5,7 +5,7 @@ export const STORY = {
   1: {
     kanji: '杉澤村', place: 'Aomori, a road that is not on the map', record: 'Registry status',
     // from, to (seconds into the opening), words; anything after | is the translation
-    intro: [[0.4, 3.2, "Aomori, before the war. One man, one axe, one night. The village was struck off every map."], [3.4, 6.7, "この先に、地図にない村があります。車を止めないでください。|There is a village ahead that is not on the map. Do not stop the car."], [11.6, 14.0, "進入此處者不保證性命安全|Whoever enters here: your life is not guaranteed."], [15.6, 18.2, "He hears running. He walks past a dark lantern in tall grass."]],
+    intro: [[0.4, 3.2, "Aomori, before the war. One man, one axe, one night. The village was struck off every map."], [3.4, 6.7, "この先に、地図にない村があります。車を止めないでください。|There is a village ahead that is not on the map. Do not stop the car."], [11.6, 14.0, "ここから先へ立ち入る者、命の保証はない。|Go past this point, and your life is not guaranteed."], [15.6, 18.2, "He hears running. He walks past a dark lantern in tall grass."]],
     relic: { take: 'Take the name tablet', name: 'His name tablet', text: 'A mortuary tablet, carved but never placed. It has his name on it. Nobody would carry it down.', kind: 'tablet' },
     beats: [
       { on: (e, s) => e.type === 'pickup' && e.kind === 'page' && s.pages >= 1, from: 'The first page', text: 'Eleven households. One steady line through each. The clerk did not lift his pen.', fx: 'lamps' },

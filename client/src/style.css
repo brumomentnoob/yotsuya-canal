@@ -113,3 +113,5 @@ kbd { font: 600 14px/1 var(--mincho); border: 1px solid #d9cfb880; border-radius
 /* a skipped opening cuts to the game through one blink. The animation ends by itself and leaves nothing on the screen */
 .cutto::after { content: ''; position: fixed; inset: 0; z-index: 40; background: #000; pointer-events: none; animation: cutto .5s ease-out both; } @keyframes cutto { from { opacity: 1; } to { opacity: 0; visibility: hidden; } }
 @media (max-width: 560px) { #opening .lines { min-height: 7em; } } @media (max-height: 480px) { #opening .lines { margin: 0 90px; min-height: 4em; } #opening .where { margin: 0; } }
+
+[lang="ja"]{word-break:keep-all;overflow-wrap:anywhere;line-break:strict}
