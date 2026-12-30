@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aokigahara, the Sea of Trees</title>
+<meta name="description" content="A first-person Japanese horror game for one to four players. A forest where the paths change places. Give four stone foxes back what they were holding, and stand still when the birds stop singing. Plays in the browser on PC and phone.">
+<meta property="og:title" content="Aokigahara, the Sea of Trees">
+<meta property="og:description" content="A co-op Japanese horror game in your browser. If the birds stop, stop.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aokigahara-sea-of-trees.onrender.com">
+<meta property="og:image" content="https://aokigahara-sea-of-trees.onrender.com/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#06090c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2306090c'/%3E%3Cpath d='M4 28V9M9 28V5M15 28V8M22 28V4M28 28V9' stroke='%232f5a3a' stroke-width='2.6'/%3E%3Cpath d='M16 12c4 5 5 7 5 10a5 5 0 0 1-10 0c0-3 3-4 5-10z' fill='%236aa8ff'/%3E%3C/svg%3E">
+<script type="module" src="./src/main.js"></script>
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body class="boot">
+<canvas id="view" aria-label="Game view"></canvas>
+
+<div id="hud" hidden>
+  <div id="top"><ul id="mates"></ul><div id="seals" aria-label="What the foxes held"></div></div>
+  <div id="goal"></div>
+  <div id="bag"><span class="f"><i></i><b id="flareN">0</b> flare</span><span class="s"><i></i>stone <b id="stoneN">ready</b></span><span id="low" hidden>Crouched</span></div>
+  <div id="cross"></div>
+  <div id="count" lang="ja" role="status"></div>
+  <div id="prompt" hidden><kbd id="pkey">E</kbd><span id="ptext"></span><i id="pbar"></i></div>
+  <div id="say" role="status"></div>
+  <div id="stamina"><i></i></div>
+  <div id="candle" aria-label="Composure"><b></b><i></i></div>
+  <div id="marks"></div>
+  <div id="talk" hidden>Speaking</div>
+  <div id="hidden" hidden><span></span><small></small><i></i></div>
+  <div id="curse" hidden><b></b><span></span><i></i></div>
+  <div id="spirit" hidden><span></span><small></small></div>
+</div>
+
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <button id="bMenu" aria-label="Menu">Menu</button>
+  <div class="pad">
+    <button id="bUse" class="big">Use</button>
+    <button id="bRun">Run</button>
+    <button id="bBreath" hidden>Hold breath</button>
+    <button id="bLamp">Lantern</button>
+    <button id="bPing">Call</button>
+    <button id="bCrouch">Crouch</button>
+    <button id="bFlare">Flare</button>
+    <button id="bStone">Stone</button>
+    <button id="bTalk" hidden>Talk</button>
+  </div>
+</div>
+
+<div id="wheel" hidden>
+  <button data-p="here">Over here</button><button data-p="run">Run</button><button data-p="quiet">Quiet</button>
+  <p>Call to the others</p>
+</div>
+
+<div id="dead" role="status" hidden><canvas id="deadK"></canvas><p id="deadWhy"></p><p id="deadSub"></p></div>
+
+<div id="veil" hidden role="status" data-t="Losing the path"><div><span id="veilText">Losing the path</span><i><b id="veilBar"></b></i></div></div>
+
+<main id="menu">
+  <section id="title">
+    <header><p class="jp" lang="ja" aria-hidden="true">青木ヶ原樹海</p><div><h1>Aokigahara</h1><p class="lede">The sea of trees. Four stone foxes used to keep the paths in their places. Give them back what they were holding. If the birds stop, stop.</p></div></header>
+    <div id="load"><span id="loadText">Lighting the lantern</span><i><b id="loadBar"></b></i></div>
+    <div id="fail" hidden>
+      <h2>The lantern will not light</h2>
+      <p id="failWhy"></p>
+      <ul id="failHelp">
+        <li>Open this address in Safari or Chrome itself, not inside another app or a remote browser.</li>
+        <li>On a computer, turn on "graphics acceleration" in the browser's settings, then restart it.</li>
+        <li>Update the browser. iPhones and iPads need iOS 15 or newer.</li>
+      </ul>
+      <p id="failUrl"></p>
+      <nav><button id="retry" class="primary">Try again</button><button id="failCopy">Copy address</button></nav>
+      <p id="failDetail"></p>
+    </div>
+    <div id="entry" hidden>
+      <label class="name">Your name <input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Traveller"></label>
+      <button id="quick" class="primary" hidden>Play with anyone</button>
+      <div id="online">
+        <button id="create">Play with friends</button>
+        <form id="joinForm"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Room code"><button>Join</button></form>
+      </div>
+      <button id="solo">Walk alone</button>
+      <p id="note" role="status"></p>
+      <p id="warn">Contains jump scares, sudden loud sounds and flickering light. You can turn the jump scares off in Settings.</p>
+      <p id="site" hidden>To play with friends or strangers, open <a href="https://aokigahara-sea-of-trees.onrender.com" target="_blank" rel="noopener">aokigahara-sea-of-trees.onrender.com</a> in Safari or Chrome.</p>
+      <nav><button data-open="rules">How to survive</button><button data-open="settings">Settings</button></nav>
+      <div class="more"><button id="shareIt">Share this game</button></div>
+      <nav class="others" aria-label="Our other games"><p>Our other games</p><a href="https://yotsuya-canal.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">四谷堀</span>Yotsuya Canal</a><a href="https://am-i-pretty.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">口裂け女</span>Am I Pretty?</a><a href="https://sugisawa-village.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">杉澤村</span>Sugisawa Village</a><a href="https://inunaki-tunnel.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">犬鳴隧道</span>Inunaki Tunnel</a><a href="https://okiku-nine-plates.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">播州皿屋敷</span>Okiku and the Nine Plates</a><a href="https://haunted-japan-map.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">怪談地図</span>Haunted Japan Map</a></nav>
+    </div>
+  </section>
+
+  <section id="room" hidden>
+    <h2>Room <b id="rcode"></b></h2>
+    <div class="share"><img id="qr" alt="QR code that opens this room on a phone" hidden><div><p id="shareHow">Send this link to your friends:</p><p id="link"></p><button id="copy">Copy link</button></div></div>
+    <ul id="party"></ul>
+    <button id="begin" class="primary">Leave the road</button><p id="wait" hidden>Waiting for the host to lead the way.</p>
+    <button id="leave">Leave room</button>
+  </section>
+
+  <section id="rules" hidden>
+    <h2>What the woodcutters say</h2>
+    <dl>
+      <dt>The four foxes</dt><dd>One held a jewel, one a key, one a scroll, one a sheaf of rice. Find them and carry them to the shrine in the middle of the forest, one at a time. You can always put one down.</dd>
+      <dt>If the birds stop, stop</dt><dd>When the singing cuts off and 静 shows on your screen, you have about a second and a half. Then stand still until they begin again. You may look around, but if you walk, the roots take you. Inside a cave or a hollow tree you are safe.</dd>
+      <dt>The old tree</dt><dd>One of the trees walks. It goes by sound, and it stands still when the birds stop, just as you do. When they start again, it is still there.</dd>
+      <dt>The paths</dt><dd>Where a path leaves the forest it comes in again somewhere else, and after every silence that is a different place. It can save you a long walk.</dd>
+      <dt>Dead branches</dt><dd>Some stretches of path are covered with them. Crouch to cross without breaking any.</dd>
+      <dt>It hears you</dt><dd>Running carries. So do branches and shouting. Crouch to move without a sound. You will hear it creak before you see it.</dd>
+      <dt>Put out the light</dt><dd>In deep fern, crouched, with your lantern out, it walks straight past. Or climb into a hollow tree and hold your breath.</dd>
+      <dt>When the arm goes up</dt><dd>You have about a second. Run, or step to the side. If it misses, it is stuck fast in the ground for a moment.</dd>
+      <dt>Flares and stones</dt><dd>It cannot leave a flare alone: throw one and go the other way. A stone makes it go and look. You carry one flare, and there are more to find.</dd>
+      <dt>The wayside god</dt><dd>When a blue light shows beside it, ask the way. Fox fire goes ahead of you to one of the four things. Follow it.</dd>
+      <dt>Getting out</dt><dd>With all four given back, ring the bell at the shrine. Blue fires mark the way south, and the old tree comes after you. Everyone still alive has to reach the end of the path. The birds will stop again on the way.</dd>
+      <dt>If someone falls</dt><dd>They have 20 seconds. Reach them and hold the use button. What they were carrying stays where they fell. The second time there is no coming back. Alone, there is no first time.</dd>
+      <dt>The small map</dt><dd>The arrow is you and the dots are your friends. Press M, or tap it, to open the whole place. It never shows where the dead are, or where anything is hidden.</dd>
+      <dt>Not everything you see is there</dt><dd>Some visions are only for you, and cannot hurt you.</dd>
+      <dt>Something they loved</dt><dd>One small thing lies somewhere it was never meant to be found, with a faint light on it. You can leave without it. It will not be the end of it if you do, or if you leave anybody behind.</dd>
+    </dl>
+    <div id="keys"></div>
+    <button data-back>Back</button>
+  </section>
+
+  <section id="settings" hidden>
+    <h2>Settings</h2>
+    <label>Graphics <select id="sQ"><option value="auto">Automatic</option><option value="high">High</option><option value="medium">Medium</option><option value="mobile">Mobile / battery</option></select></label>
+    <label>Brightness <input id="sBright" type="range" min="0.6" max="2.6" step="0.1"></label>
+    <label>Look speed <input id="sLook" type="range" min="0.3" max="2.5" step="0.1"></label>
+    <label>Volume <input id="sVol" type="range" min="0" max="1" step="0.05"></label>
+    <label class="check"><input id="sJumps" type="checkbox"> Sudden jump scares</label>
+    <label class="check"><input id="sMap" type="checkbox"> Small map in the corner</label>
+      <label class="check"><input id="sCalm" type="checkbox"> Reduce flashes, glitches and shake</label>
+    <button data-back>Back</button>
+  </section>
+
+  <section id="pause" hidden>
+    <h2>Paused</h2><p id="pauseNote"></p>
+    <button id="resume" class="primary">Return</button>
+    <nav><button data-open="rules">How to survive</button><button data-open="settings">Settings</button></nav>
+    <button id="quit">Leave the forest</button>
+  </section>
+
+  <section id="end" hidden>
+    <h2 id="endTitle"></h2><p id="endText"></p>
+    <button id="again" class="primary">Go back in</button><p id="endWait" hidden>Waiting for the host.</p>
+    <button id="shareEnd">Dare a friend to go</button>
+    <button id="home">Back to the start</button>
+    <nav class="others" aria-label="Our other games"><p>Our other games</p><a href="https://yotsuya-canal.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">四谷堀</span>Yotsuya Canal</a><a href="https://am-i-pretty.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">口裂け女</span>Am I Pretty?</a><a href="https://sugisawa-village.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">杉澤村</span>Sugisawa Village</a><a href="https://inunaki-tunnel.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">犬鳴隧道</span>Inunaki Tunnel</a><a href="https://okiku-nine-plates.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">播州皿屋敷</span>Okiku and the Nine Plates</a><a href="https://haunted-japan-map.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">怪談地図</span>Haunted Japan Map</a></nav>
+  </section>
+</main>
+</body>
+</html>
