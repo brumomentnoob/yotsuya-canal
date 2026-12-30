@@ -63,6 +63,7 @@ Voice connects players directly, using only a public STUN server, so it may fail
 | Walk | WASD or arrows | Left thumb |
 | Look | Mouse | Drag on the right side |
 | Run | Shift | Push the stick past its ring, or Run |
+| Whole map | M | Tap the small map |
 | Lantern | F | Lantern |
 | Take, seal, revive (hold), burn when she is near | E | Use |
 | Burn an ofuda | Q | Burn |
