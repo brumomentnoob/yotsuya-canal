@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Haunted Japan Map</title>
-<meta name="claude:search" content="An atmospheric night map of Japan that launches four browser horror games. Tap a glowing pin to open a case file with the legend, players, chapters and one survival rule, then play or copy the link. Dark woodblock look with mist, wind and temple bells. A game hub, launcher or landing page.">
+<meta name="claude:search" content="An atmospheric night map of Japan that launches six browser horror games. Tap a glowing pin to open a case file with the legend, players, chapters and one survival rule, then play or copy the link. Dark woodblock look with mist, wind and temple bells. A game hub, launcher or landing page.">
 <meta name="description" content="Three Japanese ghost stories you can play in the browser with friends. Pick a place on the map.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b101c">
@@ -167,21 +167,21 @@ const LOCATIONS = [
   {
     id: 'aokigahara', jp: '青木ヶ原\u200b樹海', yomi: 'あおきがはら\u200bじゅかい', en: 'Aokigahara, the sea of trees',
     region: 'Yamanashi Prefecture 山梨県', lat: 35.47, lon: 138.62, pref: 19, tag: [-16, 92],
-    kind: 'urban', legend: 'Legend of a forest', players: 'To be announced', devices: 'PC and mobile', chapters: [],
-    synopsis: 'A forest grown over the lava of Mount Fuji, so dense that it swallows sound. The old stories say foxes and tree spirits move the paths at dusk.',
+    kind: 'urban', legend: 'Legend of a forest', players: '2–4 co-op, or alone', devices: 'PC and mobile', chapters: ['Ch. 1 The sea of trees'],
+    synopsis: 'A forest grown over the cold lava of Mount Fuji, where the paths change places behind you. Four stone foxes used to hold them still. Somebody took what the foxes were holding.',
     rule: 'If the birds stop, stop.',
-    url: '', locked: true,
+    url: 'https://aokigahara-sea-of-trees.onrender.com',
   },
   {
     id: 'okiku', jp: '播州\u200b皿屋敷', yomi: 'ばんしゅうさらやしき', en: 'Okiku and the nine plates',
     region: 'Himeji, Hyōgo Prefecture 兵庫県', lat: 34.84, lon: 134.69, pref: 28, tag: [-8, 84],
-    kind: 'kaidan', legend: 'Classic kaidan', players: 'To be announced', devices: 'PC and mobile', chapters: [],
-    synopsis: 'A servant was thrown down the castle well over one missing plate. At night a voice in the well counts them again, from one.',
-    rule: 'Leave before she reaches nine.',
-    url: '', locked: true,
+    kind: 'kaidan', legend: 'Classic kaidan', players: '2–4 co-op, or alone', devices: 'PC and mobile', chapters: ['Ch. 1 One is missing'],
+    synopsis: 'A maid was thrown down the castle well over one missing plate. Every night a voice in the well counts the others, from one. Nobody has ever told her ten.',
+    rule: 'Be under a roof before she reaches nine.',
+    url: 'https://okiku-nine-plates.onrender.com',
   },
 ];
-const FILTERS = [['all', 'All'], ['kaidan', 'Classic Kaidan'], ['urban', 'Urban Legend'], ['locked', 'Locked']];
+const FILTERS = [['all', 'All'], ['kaidan', 'Classic Kaidan'], ['urban', 'Urban Legend'], ['locked', 'Locked']].filter(([k]) => k !== 'locked' || LOCATIONS.some(p => p.locked));
 </script>
 
 <script>
