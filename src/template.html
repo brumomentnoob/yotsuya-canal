@@ -128,7 +128,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:16px 0 0;padd
 const LOCATIONS = [
   {
     id: 'sugisawa', jp: '杉澤村', yomi: 'すぎさわむら', en: 'Sugisawa Village',
-    region: 'Aomori Prefecture 青森縣', lat: 40.75, lon: 140.9, pref: 2, tag: [58, -20],
+    region: 'Aomori Prefecture 青森県', lat: 40.75, lon: 140.9, pref: 2, tag: [58, -20],
     kind: 'urban', legend: 'Urban legend of an erased village',
     players: '2–4 co-op, or alone', devices: 'PC and mobile', chapters: ['Ch. 1 The erased village'],
     synopsis: 'In the first years of Showa a man took an axe to every house in this mountain village, and then the village was taken off the maps. The torii and the warning sign are still there. So is he.',
@@ -145,7 +145,7 @@ const LOCATIONS = [
     url: 'https://yotsuya-canal.onrender.com',
   },
   {
-    id: 'kuchisake', jp: '裂口女', yomi: 'くちさけおんな', en: 'Kuchisake-onna',
+    id: 'kuchisake', jp: '口裂け女', yomi: 'くちさけおんな', en: 'Kuchisake-onna',
     region: 'Gifu, then all of Japan 岐阜', lat: 35.42, lon: 136.76, pref: 21, tag: [-40, -74],
     kind: 'urban', legend: 'Urban legend, the panic of 1979',
     players: '2–4 co-op, or alone', devices: 'PC and mobile', chapters: ['Ch. 1 The last train', 'Ch. 2 The midnight clinic'],
@@ -155,7 +155,7 @@ const LOCATIONS = [
   },
   {
     id: 'inunaki', jp: '犬鳴隧道', yomi: 'いぬなきトンネル', en: 'Inunaki Tunnel',
-    region: 'Fukuoka Prefecture 福岡縣', lat: 33.69, lon: 130.55, pref: 40, tag: [-26, -62],
+    region: 'Fukuoka Prefecture 福岡県', lat: 33.69, lon: 130.55, pref: 40, tag: [-26, -62],
     kind: 'urban', legend: 'Urban legend', players: 'To be announced', devices: 'PC and mobile', chapters: [],
     synopsis: 'The old tunnel was walled up with concrete blocks. People say a village lies past the far end, with a sign at its edge: the laws of Japan do not apply here.',
     rule: 'If a white car follows you in, do not turn round.',
@@ -163,7 +163,7 @@ const LOCATIONS = [
   },
   {
     id: 'aokigahara', jp: '青木ヶ原\u200b樹海', yomi: 'あおきがはら\u200bじゅかい', en: 'Aokigahara, the sea of trees',
-    region: 'Yamanashi Prefecture 山梨縣', lat: 35.47, lon: 138.62, pref: 19, tag: [-16, 92],
+    region: 'Yamanashi Prefecture 山梨県', lat: 35.47, lon: 138.62, pref: 19, tag: [-16, 92],
     kind: 'urban', legend: 'Legend of a forest', players: 'To be announced', devices: 'PC and mobile', chapters: [],
     synopsis: 'A forest grown over the lava of Mount Fuji, so dense that it swallows sound. The old stories say foxes and tree spirits move the paths at dusk.',
     rule: 'If the birds stop, stop.',
@@ -171,7 +171,7 @@ const LOCATIONS = [
   },
   {
     id: 'okiku', jp: '播州\u200b皿屋敷', yomi: 'ばんしゅうさらやしき', en: 'Okiku and the nine plates',
-    region: 'Himeji, Hyōgo Prefecture 兵庫縣', lat: 34.84, lon: 134.69, pref: 28, tag: [-8, 84],
+    region: 'Himeji, Hyōgo Prefecture 兵庫県', lat: 34.84, lon: 134.69, pref: 28, tag: [-8, 84],
     kind: 'kaidan', legend: 'Classic kaidan', players: 'To be announced', devices: 'PC and mobile', chapters: [],
     synopsis: 'A servant was thrown down the castle well over one missing plate. At night a voice in the well counts them again, from one.',
     rule: 'Leave before she reaches nine.',
@@ -254,12 +254,12 @@ let back = null;
 function open(p) {
   if (sel) sel.el.classList.remove('on'); sel = p; p.el.classList.add('on'); back = p.el; listing(false); sound.rustle(1);
   $('#body').className = 'scroller' + (p.locked ? ' shut' : '');
-  $('#body').innerHTML = `<div class="top"><div><h2 id="ct" lang="ja" class="${[...p.jp].length > 3 ? 'long' : ''}">${esc(p.jp)}</h2><p>${esc(p.en)}</p><p class="yomi" lang="ja">${esc(p.yomi || '')}</p></div>${chip(p)}</div>
+  $('#body').innerHTML = `<div class="top"><div><h2 id="ct" lang="ja" class="${[...p.jp].length > 4 ? 'long' : ''}">${esc(p.jp)}</h2><p>${esc(p.en)}</p><p class="yomi" lang="ja">${esc(p.yomi || '')}</p></div>${chip(p)}</div>
     <div class="rule"><small>How to survive</small><q>${esc(p.rule)}</q></div><p class="syn">${esc(p.synopsis)}</p>
     <dl><dt>Place</dt><dd>${esc(p.region)}</dd><dt>Legend</dt><dd>${esc(p.legend)}</dd><dt>Players</dt><dd>${esc(p.players)}</dd><dt>Plays on</dt><dd>${esc(p.devices)}</dd><dt>Chapters</dt><dd class="chs">${p.chapters.length ? p.chapters.map(c => `<span>${esc(c)}</span>`).join('') : 'Not opened yet'}</dd></dl>`;
   $('#body').scrollTop = 0;
-  $('#act').innerHTML = p.ready ? `<a class="play" href="${esc(p.url)}" target="_blank" rel="noopener">PLAY GAME <span lang="zh-Hant">進入遊戲</span></a><div class="two"><a href="${esc(p.url)}">Play in this tab</a><button id="copy">Copy link</button></div><p class="note">The first load can take up to a minute.</p>`
-    : `<div class="play no">${p.locked ? 'COMING SOON <span lang="zh-Hant">敬請期待</span>' : 'No address yet'}</div>`;
+  $('#act').innerHTML = p.ready ? `<a class="play" href="${esc(p.url)}" target="_blank" rel="noopener">PLAY GAME <span lang="ja">ゲーム開始</span></a><div class="two"><a href="${esc(p.url)}">Play in this tab</a><button id="copy">Copy link</button></div><p class="note">The first load can take up to a minute.</p>`
+    : `<div class="play no">${p.locked ? 'COMING SOON <span lang="ja">近日公開</span>' : 'No address yet'}</div>`;
   const c = $('#copy'); if (c) c.onclick = () => copy(p.url, c);
   if (p.ready) { try { fetch(p.url, { mode: 'no-cors' }).catch(() => {}); } catch { /* the page may not be allowed to */ } } // knock early, so a sleeping server is awake by the time they press play
   panel.classList.add('open'); document.body.classList.add('reading'); $('#home').hidden = false; $('#live').textContent = p.en + ' case file open'; go(focusOn(p)); if (history.replaceState && location.protocol !== 'about:') try { history.replaceState(null, '', '#' + p.id); } catch { /* sandboxed */ }
