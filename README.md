@@ -27,6 +27,7 @@ Voice chat on phones needs a secure page: use `npm run start:https` and accept t
 |---|---|---|
 | Walk, look | WASD or arrows, mouse | left thumb, drag on the right |
 | Run | Shift | push the stick past its ring, or Run |
+| Whole map | M | Tap the small map |
 | Crouch | C | Crouch |
 | Lantern | F | Lantern |
 | Take, hide, revive (hold) | E | Use |
