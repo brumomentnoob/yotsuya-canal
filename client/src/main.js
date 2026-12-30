@@ -12,6 +12,8 @@ import { makePeek, eyeOf } from './hideaway.js';
 import { before, HIDE } from '../../shared/hide.js';
 import { Telling } from './telling.js';
 import { Cutscene } from './cutscene.js';
+import { Sight } from './sight.js';
+import * as PLAN from '../../shared/map.js';
 import { INTRO } from '../../shared/tale.js';
 import { makeKeepsake } from './keepsake.js';
 import { STORY, relicPlaces } from '../../shared/story.js';
@@ -87,7 +89,7 @@ async function boot() {
   post = new Post(renderer); applyQuality(); addEventListener('resize', resize); window.visualViewport?.addEventListener('resize', resize);
   tell(k += .1, 'Waiting for the snow'); await breathe(); const k0 = k, compiled = shaders(q => tell(Math.max(k, k0 + q * .33))); await pictures; await compiled; warmUp(); performance.mark('scene');
   $('load').hidden = true; document.body.classList.remove('boot'); if (mode === 'title') showFigure(); lastT = performance.now(); built = true; renderer.setAnimationLoop(frame); ready(); if (!__STANDALONE__ && import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() => {});
-  if (import.meta.env.DEV || location.search.includes('debug')) window.__sg = { tale, cut, start, get input() { return input; }, hands: () => hands, relic: () => relicO, me, T, fx, scene, cam, lamp, moon, get world() { return world; }, ghost, get net() { return net; }, get snap() { return snap; }, get mode() { return mode; }, set: o => { opt.q = o; applyQuality(); }, renderer, frame, frames, post, mates, scares, sound, kills, get cine() { return cine; }, get built() { return built; }, items, flares, legs: () => legs, hands: () => hands, pack: () => A, get lit() { return lit; }, recover, get myDrop() { return myDrop; }, scareNow: () => { scare = 1.5; } };
+  if (import.meta.env.DEV || location.search.includes('debug')) window.__sg = { tale, cut, start, opt, look: lookAround, get sight() { return sight; }, get input() { return input; }, hands: () => hands, relic: () => relicO, me, T, fx, scene, cam, lamp, moon, get world() { return world; }, ghost, get net() { return net; }, get snap() { return snap; }, get mode() { return mode; }, set: o => { opt.q = o; applyQuality(); }, renderer, frame, frames, post, mates, scares, sound, kills, get cine() { return cine; }, get built() { return built; }, items, flares, legs: () => legs, hands: () => hands, pack: () => A, get lit() { return lit; }, recover, get myDrop() { return myDrop; }, scareNow: () => { scare = 1.5; } };
 }
 /** Ask for every shader at once and let the driver build them side by side, instead of stopping at each one. */
 async function shaders(tick) {
@@ -100,7 +102,7 @@ function ready() { $('veil').hidden = true; const s = begun; begun = null; if (s
 /** Where the title screen looks: camera, turn (tall screens, wide screens), and where he stands. */
 const TT = { x: 26.9, z: 88.6, y: 1.35, p: [.03, .02], w: [.03, .19], her: [27.2, 79.8, -.05], near: [26, 84] };
 function setWorld() {
-  stage = newStage(scene); world = buildWorld(stage, M, T); world.ch = 1; mist = makeMist(stage, 4); parts = makeParticles(stage); if (mode === 'title' || mode === 'boot') { me.x = TT.near[0]; me.z = TT.near[1]; }
+  stage = newStage(scene); world = buildWorld(stage, M, T); world.ch = 1; sight = new Sight({ W: PLAN.W, H: PLAN.H, cell: 2, top: (x, z) => PLAN.tile(x, z) === 'H' ? groundY(x * 2 + 1, z * 2 + 1) + 2.4 : null, inside: () => false /* half these roofs have fallen in */ }); setTimeout(() => sight.take(stage), 0); mist = makeMist(stage, 4); parts = makeParticles(stage); if (mode === 'title' || mode === 'boot') { me.x = TT.near[0]; me.z = TT.near[1]; }
 }
 /** How many lights there are is fixed for a whole match: one with a shadow (yours), a few without. Friends who come and go borrow from those, because every change in the number of lights rebuilds every shader. */
 let lit = { q: null, n: 0 };
@@ -122,9 +124,12 @@ function warmUp() {
 }
 const baseFov = () => innerWidth < innerHeight ? 80 : 68;
 function resize() { if (!post) return; const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, tier().pr) * resScale; renderer.setPixelRatio(1); renderer.setSize(Math.round(w * pr), Math.round(h * pr), false); post.size(renderer.domElement.width, renderer.domElement.height); cam.aspect = w / h; if (!cine) cam.fov = baseFov(); cam.updateProjectionMatrix(); parts.px.value = renderer.domElement.height / 1000; const nar = clamp((1.25 - w / h) / .8, 0, 1); hands.root.position.set(-.13 * nar, .03 * nar, -.08 * nar); post.final.uniforms.uExp.value = 1.95 * opt.bright; }
+/** Walls hide things. Rebuilt with each stage, asked before each picture, and set aside for title shots, openings, kills and the moon's own shadow. */
+let sight = null;
+function lookAround() { if (!sight) return; if (mode !== 'play' || cine || cut.on || staged() || (moon.parent && moon.visible && moon.castShadow && moon.shadow.needsUpdate) || opt.see) sight.show(); else sight.look(cam.position.x, cam.position.y, cam.position.z, tier().vol ? 10 : 6.5); }
 let settle = 1.5;
 function watchSpeed(dt) { // automatic: shave resolution a little, then drop a level, until it runs at about 50 frames or better
-  if (opt.q !== 'auto' || document.hidden) return; if ((settle -= dt) > 0) return; frames.push(dt); if (frames.length < 50) return; const mid = frames.slice().sort((a, b) => a - b)[25]; frames = []; if (mid <= .0205) return;
+  if (opt.q !== 'auto' || document.hidden) return; if (me.hide >= 0) { frames.length = 0; settle = Math.max(settle, 1.2); return; } if ((settle -= dt) > 0) return; frames.push(dt); if (frames.length < 50) return; const mid = frames.slice().sort((a, b) => a - b)[25]; frames = []; if (mid <= .0205) return;
   const slow = mid > .036, i = ORDER.indexOf(auto); if (!slow && resScale > .75) resScale *= .86; else if (i < 3) { auto = ORDER[i + 1]; resScale = 1; } else if (resScale > .55) resScale *= .85; else return;
   settle = 3; store.set('auto2', auto); store.set('res2', resScale); if (lit.q === tier()) resize(); else relight(applyQuality); // the next level's shaders are built before it is used
 }
@@ -399,7 +404,7 @@ function sendMe() { net.send({ x: r3(me.x), z: r3(me.z), yaw: r3(me.yaw), pitch:
 setInterval(() => { if (net && !net.solo && built && (mode === 'play' || mode === 'pause')) sendMe(); }, 60); // the network has its own clock: 16 a second at 20 frames or at 144
 function frame(now) {
   if (!built) { lastT = now; return; }
-  const real = Math.max(.001, (now - lastT) / 1000 || .016), raw = Math.min(.1, real); lastT = now; step(raw, now, real); post.render(scene, cam, fx, raw); if (mode === 'play' && !cine) watchSpeed(raw);
+  const real = Math.max(.001, (now - lastT) / 1000 || .016), raw = Math.min(.1, real); lastT = now; step(raw, now, real); lookAround(); post.render(scene, cam, fx, raw); if (mode === 'play' && !cine) watchSpeed(raw);
 }
 const staged = () => mode === 'title' || (!cut.on && tale.shot === 0);
 function step(dt, now, real = dt) {
