@@ -14,6 +14,7 @@ import { before, HIDE } from '../../shared/hide.js';
 import { Telling } from './telling.js';
 import { Cutscene } from './cutscene.js';
 import { Sight } from './sight.js';
+import { Lead } from './lead.js';
 import { MiniMap } from './minimap.js';
 import * as PLAN from '../../shared/map.js';
 import { INTRO } from '../../shared/tale.js';
@@ -30,6 +31,8 @@ const put = (e, v) => { if (e.textContent !== v) e.textContent = v; };
 const $ = id => document.getElementById(id), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 let mini = null;
+let lead = null; /** What is still lying about that the night cannot end without. */
+const stillNeeded = () => [...[...items.entries()].filter(([k]) => /[ck]$/.test(k)).map(([id, o]) => ({ id, x: o.position.x, y: o.position.y, z: o.position.z })), ...(world.ch === 2 && snap?.bs ? snap.bs.flatMap((b, k) => snap.bk[k] ? [] : [{ id: 'b' + b, x: PLAN.BREAKERS[b].x - PLAN.BREAKERS[b].dx * .1, y: 1.4, z: PLAN.BREAKERS[b].z - PLAN.BREAKERS[b].dz * .1 }]) : [])];
 const COLORS = ['#d9bb45', '#6f9bd8', '#7fb588', '#b9bdc0'];
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('aip.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('aip.' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const opt = { q: store.get('q', 'auto'), look: store.get('look', 1), vol: store.get('vol', .9), subs: store.get('subs', true), bright: store.get('bright', 1), jumps: store.get('jumps', true), map: store.get('map', true), calm: store.get('calm', matchMedia('(prefers-reduced-motion: reduce)').matches) };
@@ -92,7 +95,7 @@ async function boot() {
   taxi = makeTaxi(T, atlas); scene.add(taxi); taxi.visible = true;
   tell(k += .12, 'She is putting on her mask'); await breathe(); await sculpt; ghost = A.makeWoman(T); scene.add(ghost.root, ghost.R.light); // her light stays in the scene at zero, because adding or removing a light recompiles every shader
   await sculpt; hands = A.makeHands(T, light); cam.add(hands.root); hands.root.visible = false; lensKit = A.makeLens(ghost); cam.add(lensKit.root); myDrop = makeDrop(); peek = makePeek(scene);
-  post = new Post(renderer); applyQuality(); addEventListener('resize', resize); window.visualViewport?.addEventListener('resize', resize);
+  lead = new Lead(scene, mini, say); post = new Post(renderer); applyQuality(); addEventListener('resize', resize); window.visualViewport?.addEventListener('resize', resize);
   tell(k += .1, 'Waiting for the last train'); await breathe(); const k0 = k, compiled = shaders(q => tell(Math.max(k, k0 + q * .33))); await pictures; await compiled; warmUp(); performance.mark('scene');
   $('load').hidden = true; document.body.classList.remove('boot'); if (mode === 'title') showFigure(); lastT = performance.now(); built = true; renderer.setAnimationLoop(frame); ready(); if (!__STANDALONE__ && import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() => {});
   if (import.meta.env.DEV || location.search.includes('debug')) window.__g = { tale, cut, start, opt, look: lookAround, get sight() { return sight; }, get input() { return input; }, hands: () => hands, relic: () => relicO, me, fx, scene, cam, lamp, moon, get world() { return world; }, setWorld: pickWorld, ghost, get net() { return net; }, get snap() { return snap; }, get mode() { return mode; }, set: o => { opt.q = o; applyQuality(); }, renderer, frame, frames, post, mates, scares, sound, kills, get cine() { return cine; }, get built() { return built; }, get lit() { return lit; }, recover, get myDrop() { return myDrop; }, scareNow: () => { scare = 1.5; } };
@@ -196,7 +199,7 @@ function startPlay(s) {
   if (!built || world.ch !== s.ch) { begun = s; $('veil').hidden = false; return raise(s.ch); } gather(!net.solo); if (lit.n !== crowd) { lightJob++; setLights(tier(), crowd); } darkT = 9; wasDark = false;
   const p = s.p.find(q => q.id === net.id); Object.assign(me, { x: p.x, z: p.z, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, stamina: 1, winded: false, light: true, dread: 0, state: 'up', fall: 0, speed: 0 });
   for (const id of [...mates.keys()]) dropMate(id); for (const o of items.values()) scene.remove(o); items.clear(); for (const c of candies) scene.remove(c.o); candies = [];
-  her = null; $('her').classList.remove('on'); buf = []; snap = null; scare = 0; fx.dread = fx.flash = fx.trail = 0; fx.eye = 0; world.doors.forEach(d => { d.open = d.want = 0; }); ghost.root.visible = false; endT = 0; ending = null; marks = []; $('marks').textContent = ''; taxiT = s.taxi ? 9 : -1; hands.setColor(p.s); $('ask').hidden = true;
+  her = null; $('her').classList.remove('on'); lead?.reset(); buf = []; snap = null; scare = 0; fx.dread = fx.flash = fx.trail = 0; fx.eye = 0; world.doors.forEach(d => { d.open = d.want = 0; }); ghost.root.visible = false; endT = 0; ending = null; marks = []; $('marks').textContent = ''; taxiT = s.taxi ? 9 : -1; hands.setColor(p.s); $('ask').hidden = true;
   scares.reset(); me.hide = -1; forgetDeaths(); hands.root.visible = true; places = relicPlaces(); relicI = -1; dropRelic(); outT = 9; me.do = null; me.aid = 0; world.lamps.forEach(HOME_LAMP); world.doors.forEach(d => { d.v = 0; d.slow = false; }); tale.begin(world.ch || 1, s.in); onSnap(s); mode = 'play'; { const p = s.p.find(q => q.id === net.id); Object.assign(start, { x: me.x, z: me.z, g: floorY(me.x, me.z), slot: p?.s || 0 }); if (tale.on) cut.begin(world.ch || 1, start, tale.left); } show(null); $('hud').hidden = false; document.body.classList.add('play'); document.body.classList.remove('over'); touchUI(input.touch); input.setActive(true); sound.start(); store.set('name', $('name').value);
   opener = () => say(s.ch === 2 ? 'Three keys and three breakers open the emergency exit, at the far end of the clinic. Walk. The tiles carry every step.' : 'The last train has gone. Find five ten-yen coins and telephone for a taxi, north of the railway.', 9);
   if (!tale.on) opener();
@@ -436,6 +439,7 @@ setInterval(() => { if (net && !net.solo && built && (mode === 'play' || mode ==
 function frame(now) {
   if (!built) { lastT = now; return; }
   const real = Math.max(.001, (now - lastT) / 1000 || .016), raw = Math.min(.1, real); lastT = now; step(raw, now, real); lookAround(); post.render(scene, cam, fx, raw); if (mode === 'play' && !cine) watchSpeed(raw);
+  lead?.update(raw, mode === 'play' && !tale.on && !cine ? stillNeeded() : null, cam.position);
   if (mode === 'play' && !tale.on) mini.draw(raw, world.ch || 1, { x: me.x, z: me.z, yaw: me.state === 'taken' ? cam.rotation.y : me.yaw }, [...mates.values()].filter(m => m.st !== 'taken').map(m => ({ x: m.x, z: m.z, st: m.st, color: COLORS[m.slot % 4] })));
 }
 const staged = () => mode === 'title' || (!cut.on && tale.shot === 0);
