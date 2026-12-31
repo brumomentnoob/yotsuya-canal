@@ -6,5 +6,6 @@ export const GAMES = {
   inunaki: { url: 'https://inunaki-tunnel.onrender.com', ja: '犬鳴隧道', en: 'Inunaki Tunnel', ch: 1, least: 45 },
   okiku: { url: 'https://okiku-nine-plates.onrender.com', ja: '播州皿屋敷', en: 'Okiku and the Nine Plates', ch: 1, least: 45 },
   aokigahara: { url: 'https://aokigahara-sea-of-trees.onrender.com', ja: '青木ヶ原樹海', en: 'Aokigahara', ch: 1, least: 45 },
+  sakauchi: { url: 'https://sakauchi-pilgrimage.onrender.com', ja: '逆打ち', en: 'Sakauchi', ch: 1, least: 45 },
 };
 export const HUB = 'https://haunted-japan-map.onrender.com';
