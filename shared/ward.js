@@ -103,5 +103,5 @@ export const ward = {
     if (g.lost > 3 - this.anger || (!p.light && !p.moving && d > 4 && g.lost > .8)) { this.emit('lostTrail', { id: p.id }); this.words5(0, 'lost', 1); this.wander(); g.shy = 5; const q = walkCells.map(([a, b]) => centre(a, b)).filter(c => dist(c, p) > 14), c = q[Math.floor(this.rand() * q.length)]; if (c) g.path = findPath(g.x, g.z, c.x, c.z, this.env) || []; return; }
     this.chase(p, los, dt); this.stride(dt, 2.5 + .45 * this.anger); if (dist(p, g) < .95) { this.down(p, 'caught'); if (g.mode === 'feast') this.words5(0, 'caught', 1); }
   },
-  wardState() { const w = this.ward; let mc = 0; w.cool.forEach((v, i) => { if (v > 0) mc |= 1 << i; }); return { op: w.open ? 1 : 0, ex: w.free ? 1 : 0, gx: r2(w.x), gz: r2(w.z), gw: r2(w.yaw), gt: w.table ? 1 : 0, gh: w.by, gi: w.in ? 1 : 0, gm: r2(w.moved || 0), mi: w.i, mc }; },
+  wardState() { const w = this.ward; let mc = 0; w.cool.forEach((v, i) => { if (v > 0) mc |= 1 << i; }); return { op: w.open ? 1 : 0, lk: w.open ? 0 : 1, ex: w.free ? 1 : 0, gx: r2(w.x), gz: r2(w.z), gw: r2(w.yaw), gt: w.table ? 1 : 0, gh: w.by, gi: w.in ? 1 : 0, gm: r2(w.moved || 0), mi: w.i, mc }; },
 };
