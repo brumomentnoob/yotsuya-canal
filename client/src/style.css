@@ -135,3 +135,7 @@ body:has(#ask:not([hidden])) #touch, body:has(#ask:not([hidden])) #her, body:has
 @media (max-width: 560px) { #mates { font-size: 13px; line-height: 15px; gap: 0; } #mates li { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 @media (max-height: 480px) { .touch:not(.nomap) #candle { top: calc(116px + var(--t)); } .touch:not(.nomap) #bag, .touch:not(.nomap) #pocket { top: calc(120px + var(--t)); } }
 @media (max-height: 480px) { .touch #mini.big { left: 50%; transform: translateX(-50%); } }
+
+/* candy and pomade, still in reach while she is asking */
+#gifts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; } #gifts button { min-height: 50px; padding: 6px 18px; font-size: 17px; font-weight: 700; background: #2a1804e0; border: 1px solid #e09a2c; color: #ffd9a0; touch-action: none; } #gifts #givePomade { background: #10241be0; border-color: #7fbf9c; color: #cdeedd; } #gifts button[hidden] { display: none; } #gifts kbd { margin-right: 9px; } .touch #gifts kbd { display: none; } #pocket kbd { margin-left: 6px; } .touch #pocket kbd { display: none; }
+@media (max-height: 480px) { #gifts button { min-height: 42px; font-size: 15px; } }

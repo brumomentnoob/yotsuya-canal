@@ -1,7 +1,7 @@
 // Chapter two's own rules: keys, breakers, blackouts, fire doors, and how far a running footstep carries on wet tile.
 import { BREAKERS, DOORS, FIRE, EXIT, COINS_NEEDED, SPOTS, tileAt, findPath, walkCells, centre } from './map.js';
 const DOOR = () => DOORS.find(d => d.main);
-export const NIGHT = { blackout: 7, blind: 5, shut: 13, rest: 9, trapped: 7, carry: 27, buzz: 3.2, soso: 5, candy: 5 };
+export const NIGHT = { blackout: 7, blind: 5, shut: 13, rest: 9, trapped: 7, carry: 27, buzz: 3.2, soso: 5, candy: 9 };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), r2 = v => Math.round(v * 100) / 100, TILE = 'uhrs1234';
 const AWAY = new Set(['dormant', 'banished', 'feast', 'trapped']);
 

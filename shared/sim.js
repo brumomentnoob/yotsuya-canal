@@ -5,11 +5,12 @@ import { LINES } from './voice.js';
 import { hiding, freshHide } from './hide.js';
 import { tellTales } from './tale.js';
 import { night, NIGHT } from './night.js';
+import { both } from './say.js';
 import { store, HERS, LETTER } from './store.js';
 
 export const RULES = {
   walk: 2.5, sprint: 4.3, radius: .32, reach: 1.75, graceSeconds: 24, reviveSeconds: 3.2, bleedSeconds: 20, killSeconds: 3.3, falls: 1, crawl: .75,
-  answerSeconds: 8, soSoSeconds: [11, 8, 5], candyRange: 14, candySeconds: 10, pomadeRange: 10, pomadeSeconds: 24, taxiSeconds: 75, markSeconds: 100,
+  answerSeconds: 8, soSoSeconds: [11, 8, 5], candyRange: 18, candySeconds: 13, candyCalm: 8, pomadeRange: 10, pomadeSeconds: 24, taxiSeconds: 75, markSeconds: 100,
 };
 export const PINGS = ['here', 'run', 'quiet'], ANSWERS = ['yes', 'no', 'soso'];
 const TAU = Math.PI * 2, wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -79,11 +80,14 @@ export class Sim {
   }
   ghostNear(p, r) { const m = this.ghost.mode; return m !== 'dormant' && m !== 'banished' && dist(this.ghost, p) < r; }
   throwCandy(p) {
-    const g = this.ghost; if (p.hide >= 0) return; if (p.candy < 1) return this.emit('tell', { id: p.id, msg: 'You have no candy left.' });
-    if (!this.ghostNear(p, RULES.candyRange) || !lineOfSight(p.x, p.z, g.x, g.z, this.env) || g.mode === 'candy') return this.emit('tell', { id: p.id, msg: 'She has to see the candy fall. Keep it.' });
-    p.candy--; const d = dist(p, g), k = d > 3 ? .45 : -1.1 / Math.max(d, .4); // it lands short of her, or behind her if she is on top of you
-    let q = { x: g.x + (p.x - g.x) * k * .5, z: g.z + (p.z - g.z) * k }; if (!canStand(tileAt(q.x, q.z), this.env)) q = { x: g.x, z: g.z };
-    this.release(); g.mode = 'candy'; g.timer = this.ch === 2 ? NIGHT.candy + 1 : RULES.candySeconds - 2.5 * this.anger; g.path = [q]; this.emit('candy', { id: p.id, x: q.x, z: q.z, fx: p.x, fz: p.z }); this.speak('candy', { wait: .8, over: true });
+    const g = this.ghost, no = (en, ja) => this.emit('tell', { id: p.id, msg: both(en, ja) }); if (p.hide >= 0) return; if (p.candy < 1) return no('You have no candy left.', '飴はもうない。');
+    if (g.mode === 'candy') return no('She is already picking candy up. Go.', '彼女は飴を拾っている。今のうちに。'); if (['trapped', 'feast'].includes(g.mode) || !this.ghostNear(p, RULES.candyRange)) return no('She is not near enough. Keep the candy until she is.', 'まだ遠い。彼女が近づくまで、飴はとっておこう。');
+    const d = dist(p, g), sees = lineOfSight(p.x, p.z, g.x, g.z, this.env), way = sees ? null : findPath(g.x, g.z, p.x, p.z, this.env); let q; // round a corner she hears it land, and comes a few steps to look
+    if (way) q = way[Math.min(1, Math.max(0, way.length - 3))]; else { const k = d > 3 ? .45 : -1.1 / Math.max(d, .4); q = { x: g.x + (p.x - g.x) * k * .5, z: g.z + (p.z - g.z) * k }; } // it lands short of her, or behind her if she is on top of you
+    if (!q || !canStand(tileAt(q.x, q.z), this.env)) q = { x: g.x, z: g.z };
+    p.candy--; const s = this.ch === 2 ? NIGHT.candy : RULES.candySeconds; this.release(); Object.assign(g, { mode: 'candy', timer: s, path: [q], bare: false, lost: 0, ran: 0 });
+    for (const o of this.players.values()) { o.cool = Math.max(o.cool, s + RULES.candyCalm); if (dist(o, g) < 20) o.dread = Math.max(0, o.dread - 25); } // and when she has eaten she is in no hurry to ask again
+    this.emit('candy', { id: p.id, x: q.x, z: q.z, fx: p.x, fz: p.z }); this.speak('candy', { wait: .8, over: true });
   }
   sayPomade(p) { // the word has to be said three times
     if (p.pomade < 1) return this.emit('tell', { id: p.id, msg: 'You have no pomade. The word alone will not do.' });
@@ -170,7 +174,7 @@ export class Sim {
     }
     this.breathe(p, dt); if (p.hide >= 0) return this.tickHidden(p, dt);
     const g = this.ghost, d = dist(p, g), sees = this.ghostNear(p, 18) && lineOfSight(p.x, p.z, g.x, g.z, this.env); p.gaze = sees ? this.facing(p, g) : 0;
-    let rate = p.light ? -3 : .6; if (this.up().some(q => q !== p && dist(p, q) < 5)) rate -= 1.4; if (sees && d < 8) rate = Math.max(rate, 0) + 2.2; if (sees && g.bare && p.gaze > .9) rate = 8 + 9 * (1 - d / 18); if (this.asking(p)) rate = g.bare ? 5 : 2.5;
+    let rate = p.light ? -3 : .6; if (this.up().some(q => q !== p && dist(p, q) < 5)) rate -= 1.4; if (sees && d < 8 && g.mode !== 'candy') rate = Math.max(rate, 0) + 2.2; if (sees && g.bare && p.gaze > .9) rate = 8 + 9 * (1 - d / 18); if (this.asking(p)) rate = g.bare ? 5 : 2.5;
     p.dread = clamp(p.dread + rate * dt, 0, 100); if (p.dread >= 100) this.down(p, 'dread');
   }
   facing(p, o) { const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz) || 1; return (-Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz) / d; }
@@ -189,7 +193,7 @@ export class Sim {
       case 'pose': return this.tickPose(dt, up);
       case 'trapped': if ((g.timer -= dt) < 0) this.wander(); return;
       case 'confused': if ((g.timer -= dt) < 0) this.wander(); return;
-      case 'candy': this.stride(dt, 3); if ((g.timer -= dt) < 0) { this.emit('ate', { x: g.x, z: g.z }); this.wander(); } return;
+      case 'candy': this.stride(dt, 3); if ((g.timer -= dt) < 0) { this.emit('ate', { x: g.x, z: g.z }); this.wander(); if (any) { const c = cells().map(c => [dist(c, any), c]).filter(([d]) => d > 14); if (c.length) g.path = findPath(g.x, g.z, ...Object.values(c[Math.floor(this.rand() * c.length)][1]), this.env) || []; } } return;
       case 'ask': if (!t || t.state !== 'up') return this.wander(); if ((g.ask.left -= dt) <= 0) { this.emit('silence', { id: t.id }); this.speak('silence', { over: true }); this.hunt(t); } return;
       case 'wait': { // under a street lamp, facing you
         g.yaw = Math.atan2(any.x - g.x, any.z - g.z); const c = this.notice(up, 8.5); if (c) return this.approach(c); if ((g.timer -= dt) < 0) this.wander(); return;
