@@ -32,7 +32,7 @@ export class Kill {
   /** Light him from behind, so he is a shape with a blade before he is a man. */
   pin(ghost, rim) {
     const { p, me, t } = this, { R } = ghost, s = this.side, sn = Math.sin(p.yaw), c = Math.cos(p.yaw), L = R.light; L.position.set(me.x - sn * (p.d + 1.0) + c * .55 * s, me.y + 2.5, me.z - c * (p.d + 1.0) - sn * .55 * s); L.intensity = p.cold * 20 * (1 + jit(t, 19, 8) * .12);
-    rim.position.set(me.x - sn * p.d * .55 - c * .7 * s, me.y + .35, me.z - c * p.d * .55 + sn * .7 * s); return p.rim * 5;
+    rim.position.set(me.x - sn * p.d * .55 - c * .7 * s, me.y + 1.25, me.z - c * p.d * .55 + sn * .7 * s); return p.rim * 26;
   }
   lens(o) { o.root.visible = true; }
   /** What the final pass needs. Nothing here costs an extra pass. */
@@ -43,10 +43,10 @@ export class WellPull {
   constructor(o) { Object.assign(this, o); this.t = 0; this.y0 = o.me.yaw; this.p0 = o.me.pitch; this.fov = o.cam.fov; this.p = { yaw: this.y0, mode: 'patrol', lamp: 0 }; }
   get done() { return this.t >= 2.4; }
   stage(R) {
-    const { cam, me, t, okiku: K } = this, c = this.calm ? .25 : 1, y = this.y0, d = k(t, [0, 1.9], [.3, 1.35], [.62, .5], [.95, .42]), fall = k(t, [.85, 0], [1.7, 1]); K.root.visible = t < 1.9; K.root.position.set(me.x - Math.sin(y) * d, me.y + k(t, [0, -.3], [.35, .02], [.8, .06]) - fall * .5, me.z - Math.cos(y) * d); K.root.rotation.set(k(t, [.3, 0], [.65, .16]), y, 0, 'YXZ'); K.face(-.05); K.update(.016, t * 3, k(t, [0, .5], [.4, 1.1]));
+    const { cam, me, t, okiku: K } = this, c = this.calm ? .25 : 1, y = this.y0, d = k(t, [0, 1.9], [.3, 1.35], [.62, .5], [.95, .42]), fall = k(t, [.85, 0], [1.7, 1]); K.root.visible = t < 1.9; K.root.position.set(me.x - Math.sin(y) * d, me.y + k(t, [0, -.3], [.35, .02], [.8, .06]) - fall * .5, me.z - Math.cos(y) * d); K.root.rotation.set(k(t, [.3, 0], [.65, .16]), y, 0, 'YXZ'); K.face(-.05); K.update(.016, t * 3, k(t, [0, .5], [.4, 1.1]), k(t, [.05, .3], [.4, 2.4]));
     cam.position.set(me.x + jit(t, 24, 1) * .03 * c, me.y + 1.5 - fall * 1.2, me.z + jit(t, 24, 2) * .03 * c); cam.rotation.set(k(t, [0, this.p0], [.16, .02], [.85, .06], [1.6, 1.25]) + jit(t, 24, 3) * .03 * c, y, fall * .5 * c, 'YXZ'); const f = this.fov + k(t, [0, 0], [.3, -10], [.65, 12], [1.6, 34]) * c; cam.fov = f; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); R.visible = false;
   }
-  pin(g, rim) { rim.position.set(this.me.x - Math.sin(this.y0) * .1 + Math.cos(this.y0) * .5, this.me.y + 1.75, this.me.z - Math.cos(this.y0) * .1); g.R.light.intensity = 0; return k(this.t, [0, 0], [.2, 1.5], [1.5, .6]); }
+  pin(g, rim) { rim.position.set(this.me.x + Math.sin(this.y0) * .10 + Math.cos(this.y0) * .22, this.me.y + 1.62, this.me.z + Math.cos(this.y0) * .10 - Math.sin(this.y0) * .22); g.R.light.intensity = 0; return k(this.t, [0, 0], [.15, 4.2], [1.0, 3.4], [1.6, .8]); }
   lens(o) { o.root.visible = true; }
   grade(fx, dt) { const t = this.t, c = this.calm; fx.kill = k(t, [0, 0], [.1, c ? .15 : .6], [1, .3]); fx.flash = k(t, [0, c ? .15 : .7], [.2, 0]); fx.glitch = c ? 0 : t < .2 ? .4 : .03; fx.trail = c ? 0 : k(t, [.6, 0], [1, .65]); fx.drown = k(t, [1.25, 0], [1.7, 1]); fx.slash = fx.still = 0; fx.black = k(t, [1.6, 0], [2.15, 1]); fx.eye = 1; fx.blur = c ? 0 : 1.7; fx.near = .3; void dt; }
 }
