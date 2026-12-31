@@ -185,7 +185,7 @@ function well(B) {
 /** Overturned desks, spilled registers, shelves nobody emptied. */
 function hall(B, h) {
   const y = h.y + FLOOR, desk = (x, z, ry, tip) => { const g = [], b = (a, q, c, w, H2, d) => g.push(place(new THREE.BoxGeometry(w, H2, d), a, q, c)); b(0, .7, 0, 1.15, .04, .6); for (const s of [-1, 1]) for (const e of [-1, 1]) b(s * .52, .35, e * .25, .05, .7, .05); b(.36, .5, 0, .36, .34, .52); b(-.1, .62, .27, .8, .12, .03); const G = join(g); tip ? B.geo('dry', G, x, y + .3, z, { ry, rz: Math.PI / 2 - .03, uv: 1.2, tint: [.62, .5, .38] }) : B.geo('dry', G, x, y, z, { ry, uv: 1.2, tint: [.62, .5, .38] }); };
-  desk(38.6, 27.6, .4, 1); desk(41, 25.4, -1.2, 1); desk(36.8, 24.9, 1.5, 0);
+  desk(38.6, 27.6, .4, 1); desk(40.2, 27, -1.2, 1); desk(38.9, 24.9, .12, 0);
   for (let i = 0; i < 46; i++) { const x = 34.3 + rnd(i, 1, 21) * 7.3, z = 24.3 + rnd(i, 2, 21) * 5.3; B.box('paper', x, y + .008 + i * .0004, z, .19, .002, .26, { ry: rnd(i, 3, 21) * 6, rx: (rnd(i, 4, 21) - .5) * .1, c: .5 + rnd(i, 5, 21) * .35 }); }
   const F = frame(38, 24, 0, 1, y); for (const a of [-1.6, 1.4]) { for (const q of [.05, .5, .95, 1.4]) F.box(B, 'dry', a, q, .2, 1.5, .03, .32, { grain: 'x', c: .6 }); for (const s of [-.76, .76]) F.box(B, 'dry', a + s, .75, .2, .04, 1.5, .34, { c: .5 }); for (let i = 0; i < 22; i++) if (rnd(i, a, 31) < .7) { const q = [.07, .52, .97][i % 3], H2 = .24 + rnd(i, a, 32) * .1; F.box(B, 'cloth', a - .66 + Math.floor(i / 3) * .18, q + H2 / 2, .2, .05 + rnd(i, a, 33) * .05, H2, .2, { rz: (rnd(i, a, 34) - .5) * .25, tint: [[.12, .1, .08], [.16, .07, .05], [.08, .1, .11]][i % 3] }); } }
 }
