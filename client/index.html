@@ -93,7 +93,7 @@
       <p id="warn">Contains jump scares, sudden loud sounds and flickering light. You can turn the jump scares off in Settings.</p>
       <p id="site" hidden>To play with friends or strangers, open <a href="https://aokigahara-sea-of-trees.onrender.com" target="_blank" rel="noopener">aokigahara-sea-of-trees.onrender.com</a> in Safari or Chrome.</p>
       <nav><button data-open="rules">How to survive</button><button data-open="settings">Settings</button></nav>
-      <div class="more"><button id="shareIt">Share this game</button></div>
+      <div class="more"><button id="fast" hidden><span lang="ja">最速ランキング</span> Fastest times</button><button id="shareIt">Share this game</button></div>
       <nav class="others" aria-label="Our other games"><p>Our other games</p><a href="https://yotsuya-canal.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">四谷堀</span>Yotsuya Canal</a><a href="https://am-i-pretty.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">口裂け女</span>Am I Pretty?</a><a href="https://sugisawa-village.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">杉澤村</span>Sugisawa Village</a><a href="https://inunaki-tunnel.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">犬鳴隧道</span>Inunaki Tunnel</a><a href="https://okiku-nine-plates.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">播州皿屋敷</span>Okiku and the Nine Plates</a><a href="https://haunted-japan-map.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">怪談地図</span>Haunted Japan Map</a></nav>
     </div>
   </section>
@@ -129,6 +129,8 @@
     <button data-back>Back</button>
   </section>
 
+  <section id="fastest" hidden></section>
+
   <section id="settings" hidden>
     <h2>Settings</h2>
     <label>Graphics <select id="sQ"><option value="auto">Automatic</option><option value="high">High</option><option value="medium">Medium</option><option value="mobile">Mobile / battery</option></select></label>
@@ -150,6 +152,7 @@
 
   <section id="end" hidden>
     <h2 id="endTitle"></h2><p id="endText"></p>
+    <div id="endRun" hidden></div>
     <button id="again" class="primary">Go back in</button><p id="endWait" hidden>Waiting for the host.</p>
     <button id="shareEnd">Dare a friend to go</button>
     <button id="home">Back to the start</button>
