@@ -6,6 +6,7 @@ import express from 'express';
 import { Server } from 'socket.io';
 import QRCode from 'qrcode';
 import { attachRooms } from './rooms.js';
+import { runsApi } from './runs.js';
 import { pages } from './files.js';
 import { lanIPs } from './lan.js';
 
@@ -24,6 +25,7 @@ app.get('/api/qr', async (req, res) => {
   if (!/^https?:\/\//.test(text)) return res.sendStatus(400);
   res.type('svg').send(await QRCode.toString(text, { type: 'svg', margin: 1, color: { dark: '#0b0f12', light: '#d9cfb8' } }));
 });
+runsApi(app);
 app.use(pages(path.join(root, 'dist')), express.static(path.join(root, 'dist')));
 
 let server;

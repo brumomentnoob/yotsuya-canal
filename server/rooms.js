@@ -1,6 +1,7 @@
 // Lobby, rooms and the authoritative loop.
 import { Sim } from '../shared/sim.js';
 import { INTRO } from '../shared/tale.js';
+import { finished } from './runs.js';
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 4, HZ = 20, MAX_ROOMS = 150;
 const clean = s => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14) || 'Traveller';
@@ -28,7 +29,7 @@ export function attachRooms(io) {
       r.sim.tick(dt); flush(r);
       if (r.open) for (const [id, m] of [...r.members]) if (r.sim.players.get(id)?.state !== 'up') m.seen = now; else if (now - m.seen > IDLE * 1000) { io.to(id).emit('idle'); m.leave(); if (!r.members.size) return; } // nobody is held up by an empty chair
       io.to(r.code).volatile.emit('s', r.sim.snapshot());
-      if (r.sim.phase !== 'play') { io.to(r.code).emit('s', r.sim.snapshot()); clearInterval(r.loop); r.loop = null; }
+      if (r.sim.phase !== 'play') { io.to(r.code).emit('s', r.sim.snapshot()); clearInterval(r.loop); r.loop = null; finished(r, io, 'sugisawa'); }
     }, 1000 / HZ);
   }
 
