@@ -2,12 +2,12 @@
 // It never shows the dead, and never where anything is hidden. M, a click or a tap opens the whole map.
 const C = 14, CELL = 2, PX = C / CELL; // pixels per tile and per metre on the drawn sheet
 const FLOOR = { '.': '#a3977c', p: '#7f8766', X: '#8b7f68', r: '#cdbf9d', d: '#dccfac', D: '#dccfac', e: '#b39f78', b: '#9b8156', '=': '#b0925f', s: '#8f8873', u: '#6f6d68', h: '#b9b5a4', 1: '#b9b5a4', 2: '#b9b5a4', 3: '#b9b5a4', c: '#89866f', o: '#8f7c5f', R: '#4a4640', W: '#a3977c', A: '#7c5a34', B: '#7c5a34', k: '#c39a5c', n: '#5c564c', '~': '#2b4a63', ',': '#7b7f5e' };
-const OPEN = t => t !== '#' && t !== 'H' && t !== '~' && t !== undefined, INK = '#17130e';
+const OPEN = t => t !== '#' && t !== 'H' && t !== '%' && t !== '~' && t !== undefined, INK = '#17130e';
 
 function sheet(P, ch, wet, marks) { // the whole level, drawn once
   const c = document.createElement('canvas'), w = P.W, h = P.H; c.width = w * C; c.height = h * C; const g = c.getContext('2d'), at = (x, z) => x < 0 || z < 0 || x >= w || z >= h ? '#' : P.MAP[z][x];
   for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
-    const t = at(x, z), X = x * C, Z = z * C; if (t === '#') continue; if (t === 'H') { g.fillStyle = '#3c3226'; g.fillRect(X, Z, C, C); continue; }
+    const t = at(x, z), X = x * C, Z = z * C; if (t === '#') continue; if (t === '%') { g.fillStyle = '#3c3226'; g.fillRect(X, Z, C, C); continue; } if (t === 'H') { g.fillStyle = '#3c3226'; g.fillRect(X, Z, C, C); continue; }
     g.fillStyle = wet && t === ',' ? '#54788c' : FLOOR[t] || '#a3977c'; g.fillRect(X, Z, C, C); g.fillStyle = g.strokeStyle = INK + '66'; g.lineWidth = 1;
     if (t === 's' || (t === 'b')) for (let i = 2; i < C; i += 4) g.fillRect(X, Z + i, C, 1);
     else if (t === 'e') for (let i = 3; i < C; i += 5) g.fillRect(X + i, Z, 1, C);
@@ -25,7 +25,7 @@ function sheet(P, ch, wet, marks) { // the whole level, drawn once
     const line = (col, wd) => { g.strokeStyle = col; g.lineWidth = wd; g.stroke(); }; g.beginPath();
     if (m.k === 'torii') { g.moveTo(-10, -7); g.quadraticCurveTo(0, -4.500, 10, -7); g.moveTo(-7.500, -1); g.lineTo(7.500, -1); g.moveTo(-5.500, -5); g.lineTo(-5.500, 9); g.moveTo(5.500, -5); g.lineTo(5.500, 9); line(INK, 6.500); line('#e2492f', 3); }
     else if (m.k === 'well') { g.arc(0, 0, 5, 0, 7); g.fillStyle = '#16222b'; g.fill(); line('#e9dfc8', 2); }
-    else { g.rect(-9, -9, 18, 18); g.fillStyle = m.k === 'exit' ? '#2f7d52' : m.k === 'phone' ? '#b8442f' : '#a5682c'; g.fill(); line(INK, 2); g.fillStyle = '#fff6e2'; g.font = '700 13px "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText({ exit: '出', phone: '電', fire: '火', bell: '鐘' }[m.k], 0, 1); } g.restore(); }
+    else { g.rect(-9, -9, 18, 18); g.fillStyle = m.k === 'exit' ? '#2f7d52' : m.k === 'phone' ? '#b8442f' : '#a5682c'; g.fill(); line(INK, 2); g.fillStyle = '#fff6e2'; g.font = '700 13px "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText({ exit: '出', phone: '電', fire: '火', grave: '墓', bell: '鐘' }[m.k], 0, 1); } g.restore(); }
   return c;
 }
 

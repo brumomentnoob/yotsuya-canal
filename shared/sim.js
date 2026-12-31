@@ -10,6 +10,7 @@ import { tellTales } from './tale.js';
 import { both } from './say.js';
 import { flood } from './flood.js';
 import { theatre } from './theatre.js';
+import { mountain } from './mountain.js';
 
 export const RULES = {
   walk: 2.5, sprint: 4.3, radius: 0.32, reach: 1.9,
@@ -24,7 +25,7 @@ const r2 = v => Math.round(v * 100) / 100;
 
 export class Sim {
   constructor({ solo = false, seed = (Math.random() * 2 ** 32) >>> 0, chapter = 1, last = null, intro = 0 } = {}) {
-    this.ch = chapter; useChapter(chapter); if (chapter === 3) this.stage = this.freshStage(); setTurn(0);
+    this.ch = chapter; useChapter(chapter); if (chapter === 3) this.stage = this.freshStage(); if (chapter === 4) this.snow = this.freshSnow(); setTurn(0);
     this.solo = solo; this.rng = seed; this.t = 0; this.phase = 'play';
     this.players = new Map(); this.events = [];
     this.quiet = 0; this.last = {}; // seconds until she may speak again, and what she said last
@@ -45,7 +46,7 @@ export class Sim {
   drain() { const e = this.events; this.events = []; return e; }
   /** Somewhere nobody is, away from the others, and not where one lay in the match before. */
   placeOfuda() {
-    const used = [...this.ofuda.map(o => o.i), ...(this.relic && !this.relic.by ? [this.relic.i] : [])], old = this.last4?.it || [], kinds = this.ch === 2 ? used.map(i => i % 4) : [], all = OFUDA_CELLS.map((_, i) => i).filter(i => !used.includes(i)), fresh = all.filter(i => !old.includes(i) && !kinds.includes(i % 4)), front = i => OFUDA_CELLS[i][1] < 14, half = this.ch === 3 ? fresh.filter(i => front(i) === (this.ofuda.filter(o => front(o.i)).length < 2)) : fresh, pick = half.length ? half : fresh.length ? fresh : all; // the theatre has two halves, and there is something in both
+    const used = [...this.ofuda.map(o => o.i), ...(this.relic && !this.relic.by ? [this.relic.i] : [])], old = this.last4?.it || [], kinds = this.ch === 4 ? [...this.ofuda.map(o => o.i % 4), ...this.snow.hand, ...this.snow.put] : this.ch === 2 ? used.map(i => i % 4) : [], all = OFUDA_CELLS.map((_, i) => i).filter(i => !used.includes(i)), right = this.ch === 4 ? all.filter(i => !kinds.includes(i % 4)) : all, fresh = right.filter(i => !old.includes(i) && !kinds.includes(i % 4)), front = i => OFUDA_CELLS[i][1] < 14, half = this.ch === 3 ? fresh.filter(i => front(i) === (this.ofuda.filter(o => front(o.i)).length < 2)) : fresh, pick = half.length ? half : fresh.length ? fresh : right; // the theatre has two halves, and there is something in both
     let best = pick[0], score = -1;
     for (let k = 0; k < 3; k++) { // the best of a few random draws keeps them spread out
       const i = pick[Math.floor(this.rand() * pick.length)], p = ofudaPose(i), s = Math.min(14, ...this.ofuda.map(o => dist(o, p)), ...[...this.players.values()].map(q => dist(q, p)));
@@ -103,18 +104,18 @@ export class Sim {
     const i = this.ofuda.findIndex(o => dist(o, p) < RULES.reach);
     if (i >= 0) {
       const o = this.ofuda.splice(i, 1)[0];
-      this.held++; p.dread = Math.max(0, p.dread - 12);
+      this.held++; if (this.ch === 4) this.snow.hand.push(o.i % 4); p.dread = Math.max(0, p.dread - 12);
       this.emit('pickup', { id: p.id, i: o.i, x: o.x, z: o.z, held: this.held }); if (this.ghost.mode !== 'hunt') this.speak('mind', { id: p.id, wait: 1.4 });
       if (this.ghost.mode === 'dormant') this.ghost.timer = Math.min(this.ghost.timer, 6);
-    } else if ((this.ch === 3 ? this.atCandles(p) : this.ch === 2 ? this.atAltar(p) : Math.abs(p.x - GATE_X) < 4 && p.z < GATE_Z + 3) && this.held > 0 && !this.gateOpen) {
-      this.seals += this.held; this.held = 0;
+    } else if ((this.ch === 4 ? this.atGrave(p) : this.ch === 3 ? this.atCandles(p) : this.ch === 2 ? this.atAltar(p) : Math.abs(p.x - GATE_X) < 4 && p.z < GATE_Z + 3) && this.held > 0 && !this.gateOpen) {
+      this.seals += this.held; this.held = 0; if (this.ch === 4) { this.snow.put.push(...this.snow.hand.splice(0)); this.emit('seal', { id: p.id, seals: this.seals }); if (this.seals >= SEALS_NEEDED) this.emit('laid'); return; }
       this.emit('seal', { id: p.id, seals: this.seals });
       if (this.seals >= SEALS_NEEDED) { this.gateOpen = true; this.emit('gate'); this.speak('gate', { wait: 1.2, over: true }); } else this.speak('seal', { wait: 1.5 });
-    } else if (this.ch === 2) { this.useFlood(p) || this.tryHide(p); } else if (this.tryHide(p)) return; else if (this.held > 0 && this.near(p, RULES.wardRange)) this.burn(p);
+    } else if (this.ch === 4) { if (this.seals >= SEALS_NEEDED && this.atGrave(p)) this.callHer(p); else this.tryHide(p); } else if (this.ch === 2) { this.useFlood(p) || this.tryHide(p); } else if (this.tryHide(p)) return; else if (this.held > 0 && this.near(p, RULES.wardRange)) this.burn(p);
   }
   near(p, r) { const m = this.ghost.mode; return m !== 'dormant' && m !== 'banished' && dist(this.ghost, p) < r; }
   burn(p) {
-    if (this.ch === 2) return this.emit('tell', { id: p.id, msg: 'These will not burn by your hand. Only the shrine fire can take them.' });
+    if (this.ch === 4) return; if (this.ch === 2) return this.emit('tell', { id: p.id, msg: 'These will not burn by your hand. Only the shrine fire can take them.' });
     if (this.held < 1) return this.emit('tell', { id: p.id, msg: this.ch === 3 ? both('You carry no candle to hold up to her.', '彼女にかざす蝋燭を、持っていない。') : 'You carry no ofuda to burn.' });
     if (!this.near(p, RULES.wardRange)) return this.emit('tell', { id: p.id, msg: this.ch === 3 ? both('She is not close enough. Do not waste it.', 'まだ遠い。無駄にしないで。') : 'She is not close enough. Do not waste it.' });
     this.held--; this.placeOfuda();
@@ -129,7 +130,7 @@ export class Sim {
   down(p, why) {
     if (p.state !== 'up') return; if (p.hide >= 0) this.leaveHide(p, 'fled');
     if (this.solo && this.held > 0) { // alone, a carried ofuda burns itself for you
-      this.held--; this.placeOfuda(); p.dread = 45;
+      this.held--; this.snow?.hand.pop(); this.placeOfuda(); p.dread = 45;
       this.emit('selfward', { id: p.id, x: p.x, z: p.z, why }); this.speak('ward', { wait: .5, over: true });
       return this.banish(RULES.wardSeconds - 3);
     }
@@ -163,7 +164,7 @@ export class Sim {
   // ---- step ----
   tick(dt) {
     if (this.phase !== 'play') return; this.enter(); if (this.opening(dt)) return;
-    this.t += dt; this.quiet = Math.max(0, this.quiet - dt); if (this.ch === 2) this.tickFlood(dt); if (this.ch === 3) this.tickStage(dt);
+    this.t += dt; this.quiet = Math.max(0, this.quiet - dt); if (this.ch === 2) this.tickFlood(dt); if (this.ch === 3) this.tickStage(dt); if (this.ch === 4) this.tickSnow(dt);
     for (const p of this.players.values()) this.tickPlayer(p, dt);
     this.tickGhost(dt);
     const alive = [...this.players.values()].filter(p => p.state !== 'taken'), up = alive.filter(p => p.state === 'up');
@@ -193,7 +194,7 @@ export class Sim {
       return;
     }
     this.breathe(p, dt); if (p.hide >= 0) return this.tickHidden(p, dt);
-    const g = this.ghost, d = dist(p, g), shown = g.mode !== 'dormant' && g.mode !== 'banished';
+    const g = this.ghost, d = dist(p, g), shown = g.mode !== 'dormant' && g.mode !== 'banished' && g.mode !== 'rest' && g.mode !== 'come';
     const sees = shown && d < 19 && lineOfSight(p.x, p.z, g.x, g.z, this.gateOpen);
     p.gaze = sees ? this.facing(p, g) : 0;
     const looking = p.gaze > .93;
@@ -257,7 +258,7 @@ export class Sim {
     const g = this.ghost, up = this.up();
     if (!up.length) return;
     const out = up.filter(p => p.hide < 0), some = out.length ? out : up, anyone = some[Math.floor(this.rand() * some.length)];
-    if (g.mode === 'bell') return this.tickBell(dt); if (g.mode === 'search') return this.tickSearch(dt, 2.4 + .7 * this.anger);
+    if (g.mode === 'rest') { if ((g.timer -= dt) < 0) g.timer = -1; return; } if (g.mode === 'come') return this.tickCome(dt); if (g.mode === 'bell') return this.tickBell(dt); if (g.mode === 'search') return this.tickSearch(dt, 2.4 + .7 * this.anger);
     if (g.mode === 'dormant' || g.mode === 'banished' || g.mode === 'feast') {
       if ((g.timer -= dt) > 0) return;
       const first = g.mode === 'dormant';
@@ -270,7 +271,7 @@ export class Sim {
     let best = null, bestN = 0;
     if (g.mode !== 'hunt') for (const p of out) {
       const d = dist(p, g), los = lineOfSight(g.x, g.z, p.x, p.z, this.gateOpen);
-      const stare = los && p.gaze > .93, range = (p.lantern ? 13 : 5.5) + this.anger * 3;
+      const stare = los && p.gaze > .93, range = ((p.lantern ? 13 : 5.5) + this.anger * 3) * (this.snow?.blow > 0 ? .45 : 1);
       let n = 0;
       if (los && d < range) n = (p.lantern ? .42 : .16) * (1 + this.anger) * (p.moving ? 1.2 : .7);
       if (stare) n += .8;
@@ -300,12 +301,13 @@ export class Sim {
           this.emit('stalk', { id: anyone.id, x: g.x, z: g.z }); return this.speak('stalk', { wait: 1.1 });
         }
       }
+      if (this.ch === 4) this.sniff(dt);
       if (!g.path.length) {
         let near = walkCells.filter(([cx, cz]) => { const d = dist(centre(cx, cz), anyone); return d > 2 && d < 16 - 7 * this.anger; });
         const [cx, cz] = near[Math.floor(this.rand() * near.length)] || walkCells[0], q = this.roundStop() || centre(cx, cz);
         g.path = findPath(g.x, g.z, q.x, q.z, { water: true, gateOpen: this.gateOpen }) || [];
       }
-      return this.stride(dt, 1.35 + .7 * this.anger);
+      return this.stride(dt, 1.35 + .7 * this.anger + (g.scent ? .55 : 0));
     }
     // hunt
     const p = this.players.get(g.target);
@@ -342,9 +344,9 @@ export class Sim {
   }
 
   snapshot() {
-    const g = this.ghost, hid = g.mode === 'dormant' || g.mode === 'banished';
+    const g = this.ghost, hid = g.mode === 'dormant' || g.mode === 'banished' || (g.mode === 'rest' && g.timer < 0);
     return {
-      ch: this.ch, ...this.taleState(), ...(this.ch === 2 ? this.floodState() : this.ch === 3 ? this.stageState() : null), t: r2(this.t), ph: this.phase, held: this.held, seals: this.seals, open: this.gateOpen,
+      ch: this.ch, ...this.taleState(), ...(this.ch === 2 ? this.floodState() : this.ch === 3 ? this.stageState() : this.ch === 4 ? this.snowState() : null), t: r2(this.t), ph: this.phase, held: this.held, seals: this.seals, open: this.gateOpen,
       of: this.ofuda.map(o => o.i),
       g: hid ? null : { x: r2(g.x), z: r2(g.z), yaw: r2(g.yaw), m: g.mode === 'search' && g.here ? 'listen' : g.mode, tg: g.target },
       p: [...this.players.values()].map(p => ({
@@ -354,5 +356,5 @@ export class Sim {
     };
   }
 }
-Object.assign(Sim.prototype, hiding, flood, theatre); Object.defineProperty(Sim.prototype, 'HIDES', { get: () => HIDES });
+Object.assign(Sim.prototype, hiding, flood, theatre, mountain); Object.defineProperty(Sim.prototype, 'HIDES', { get: () => HIDES });
 tellTales(Sim.prototype);

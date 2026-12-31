@@ -9,7 +9,7 @@ export { JP as MINCHO, GOTHIC };
 
 /** skin: { open(t), roof(t, cx, cz), floor(t, cx, cz) -> [mat, uv, c] | null, ceil(...) -> same, wall(t, cx, cz, dx, dz) -> [[mat, from, to, uv, c]], riser, header }. Heights in a wall are above its own floor; 99 is the ceiling. */
 export function rooms(B, skin) {
-  const open = (x, z) => skin.open(tile(x, z)), at = (cx, cz, x, z) => floorY(Math.min(cx * CELL + CELL - E, Math.max(cx * CELL + E, x)), Math.min(cz * CELL + CELL - E, Math.max(cz * CELL + E, z)));
+  const open = (x, z) => skin.open(tile(x, z)), at = (cx, cz, x, z) => skin.smooth?.(cx, cz) ? floorY(x, z) : floorY(Math.min(cx * CELL + CELL - E, Math.max(cx * CELL + E, x)), Math.min(cz * CELL + CELL - E, Math.max(cz * CELL + E, z)));
   const dark = (x, z) => { let s = 0; for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) if (!open(x + a, z + b)) s++; return 1 - .55 * s / 4; }, blot = (x, z) => .86 + .2 * hash(Math.round(x * 2), Math.round(z * 2), 5);
   for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
     const t = tile(cx, cz); if (!skin.open(t)) continue; const x0 = cx * CELL, z0 = cz * CELL, K = [[dark(cx, cz), dark(cx + 1, cz)], [dark(cx, cz + 1), dark(cx + 1, cz + 1)]], ao = (u, v) => (K[0][0] * (1 - u) + K[0][1] * u) * (1 - v) + (K[1][0] * (1 - u) + K[1][1] * u) * v, top = skin.roof(t, cx, cz);

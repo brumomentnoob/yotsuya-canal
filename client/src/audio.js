@@ -29,7 +29,8 @@ export class Sound {
   noise(b, t, dur, g, { type = 'bandpass', f = 1000, Q = 1, to, atk = .002 } = {}) { const c = this.ctx, s = c.createBufferSource(), fl = c.createBiquadFilter(), e = c.createGain(); s.buffer = this.white; fl.type = type; fl.frequency.setValueAtTime(f, t); if (to) fl.frequency.exponentialRampToValueAtTime(to, t + dur); fl.Q.value = Q; e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(g, t + atk); e.gain.exponentialRampToValueAtTime(.0001, t + dur); s.connect(fl).connect(e).connect(b); s.start(t, R() * 1.5, dur + .05); }
 
   step(pos, x, z, run, own) { // geta: two wooden teeth, never quite together
-    if (!this.ctx) return; const t = this.ctx.currentTime + .005, k = tileAt(x, z), wood = k === '=' || k === 'd' || k === 'e' || k === 'b' || (chapter === 3 && 'hokABs'.includes(k)), soft = k === 'r' || (chapter === 2 && k === ','), b = this.bus(pos, (own ? .34 : .95) * (run ? 1.35 : 1), wood ? .5 : .25);
+    if (!this.ctx) return; const t = this.ctx.currentTime + .005, k = tileAt(x, z), wood = k === '=' || k === 'd' || k === 'e' || k === 'b' || (chapter === 4 && k === 'e' || chapter === 3 && 'hokABs'.includes(k)), soft = k === 'r' || (chapter === 2 && k === ','), b = this.bus(pos, (own ? .34 : .95) * (run ? 1.35 : 1), wood ? .5 : .25);
+    if (chapter === 4 && (k === '.' || k === 'X')) { this.noise(b, t, .16, run ? .5 : .34, { f: 1500 + R() * 500, Q: .7, to: 700, atk: .012 }); for (let i = 0; i < 5; i++) this.noise(b, t + .02 + i * .022 + R() * .01, .018, .2, { f: 2600 + R() * 2200, Q: 3 }); return; }
     if (soft) return this.noise(b, t, .09, .32, { f: 320, Q: .8 }); const f = (wood ? 380 : 720) * (.92 + R() * .16);
     for (const [d, g] of [[0, 1], [.052 + R() * .02, .7]]) { this.tone(b, f, t + d, wood ? .13 : .06, .30 * g, { to: f * .8 }); this.tone(b, f * 2.43, t + d, .035, .13 * g); this.noise(b, t + d, .025, .25 * g, { f: 1900, Q: 1.2 }); }
     if (!wood) this.noise(b, t + .02, .13, .09, { f: 2700, Q: .5 });
@@ -102,6 +103,10 @@ export class Sound {
   clappers(pos, s = 5) { if (!this.ctx) return; const t = this.ctx.currentTime, b = this.bus(pos, 1, .7); let d = 0, gap = .62; while (d < s - .05) { this.tone(b, 1320, t + d, .1, .5, { to: 1210 }); this.tone(b, 2890, t + d, .05, .22); this.noise(b, t + d, .012, .5, { f: 3600, Q: 1 }); d += gap; gap = Math.max(.085, gap * .83); } }
   /** Scenery on its lifts: ropes, wheels, and a floor that knocks as it arrives. */
   lift(pos) { if (!this.ctx) return; const t = this.ctx.currentTime, b = this.bus(pos, 1.2, .6); this.noise(b, t, 1.3, .55, { f: 120, Q: 1.4, to: 210, atk: .2 }); for (let i = 0; i < 9; i++) this.tone(b, 210 + R() * 160, t + .08 + i * .13, .07, .12, { type: 'triangle', to: 170 }); for (const d of [1.05, 1.2]) { this.tone(b, 74, t + d, .22, .8, { to: 40 }); this.noise(b, t + d, .06, .35, { f: 700 }); } }
+  /** A squall: s seconds of it, coming over the ridge and going again. */
+  squall(s = 8) { if (!this.ctx) return; const t = this.ctx.currentTime, b = this.bus(null, .75, .3); for (const [f, g, q] of [[260, .5, 1.2], [640, .3, 4], [1150, .12, 9]]) { this.noise(b, t, s * .55, g, { f, Q: q, to: f * 1.7, atk: s * .3 }); this.noise(b, t + s * .4, s * .6, g * .9, { f: f * 1.6, Q: q, to: f * .8, atk: s * .2 }); } }
+  /** One recorded line, spoken once. */
+  answer(url, pos) { const c = this.ctx; if (!c) return; (async () => { try { const raw = url.startsWith('data:') ? Uint8Array.from(atob(url.split(',')[1]), q => q.charCodeAt(0)).buffer : await (await fetch(url)).arrayBuffer(), buf = await new Promise((ok, no) => c.decodeAudioData(raw, ok, no)), n = c.createBufferSource(); n.buffer = buf; n.connect(this.bus(pos, 2.2, .7)); n.start(); } catch { /* without the word, then */ } })(); }
   gateOpen() { this.bell(.8); this.clap(null, 10, .5); if (this.ctx) { const t = this.ctx.currentTime, b = this.bus(null, .7, .6); this.noise(b, t + .3, 3, .5, { f: 140, Q: 2, to: 90, atk: .4 }); } }
 
   async loadVoice() { // recorded lines in one file; the solo build carries it inside the page

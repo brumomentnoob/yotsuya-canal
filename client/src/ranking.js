@@ -3,7 +3,7 @@ import { Fastest } from './fastest.js';
 const API = location.hostname === 'localhost' ? 'http://localhost:4620' : 'https://haunted-japan-ranking.onrender.com', $ = id => document.getElementById(id);
 export function ranking(show, back) {
   if (__STANDALONE__) return { begin() {}, event() {} }; // a single file has no server to ask
-  const f = new Fastest({ api: API, game: 'yotsuya', games: [{ id: 'yotsuya', ja: '四谷堀', en: 'Yotsuya Canal', ch: 3 }] }), load = f.board($('fastest'), () => show(back())), see = () => { show('fastest'); load(); }; f.ending($('endRun'), see); $('fast').hidden = false; $('fast').onclick = see; f.open().then(came => { if ((came || f.note) && !document.body.classList.contains('play')) see(); });
+  const f = new Fastest({ api: API, game: 'yotsuya', games: [{ id: 'yotsuya', ja: '四谷堀', en: 'Yotsuya Canal', ch: 4 }] }), load = f.board($('fastest'), () => show(back())), see = () => { show('fastest'); load(); }; f.ending($('endRun'), see); $('fast').hidden = false; $('fast').onclick = see; f.open().then(came => { if ((came || f.note) && !document.body.classList.contains('play')) see(); });
   return {
     begin(net, s) { f.begin(); f.draw(); if (net.solo) { const sim = net.sim; f.start(s.ch || 1, () => sim.t * 1000); } },
     event(net, e) { if (e.type === 'won' && net?.solo) f.done(net.sim.t * 1000); else if (e.type === 'run') f.together(e); },

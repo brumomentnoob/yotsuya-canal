@@ -76,7 +76,7 @@ kbd { font: 600 14px/1 var(--mincho); border: 1px solid #d9cfb880; border-radius
 #bBreath { right: calc(116px + var(--r)); bottom: calc(26px + var(--b)); } #touch .pad #bBreath { width: 88px; height: 88px; font-size: 14px; } #bBreath:not([hidden]) ~ #bTalk { right: calc(32px + var(--r)); } .cine #hidden { visibility: hidden; }
 
 /* chapters */
-.chap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 6px; } .chap button { text-align: left; padding: 9px 10px; line-height: 1.2; font-size: 15px; min-width: 0; opacity: .62; } .chap small { display: block; color: var(--dim); font-size: 13px; } .chap p { grid-column: 1 / -1; color: var(--dim); font-size: 14px; line-height: 1.4; padding-top: 7px; min-height: 3.4em; }
+.chap { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .chap button { text-align: left; padding: 9px 10px; line-height: 1.2; font-size: 15px; min-width: 0; opacity: .62; } .chap small { display: block; color: var(--dim); font-size: 13px; } .chap p { grid-column: 1 / -1; color: var(--dim); font-size: 14px; line-height: 1.4; padding-top: 7px; min-height: 3.4em; }
 .chap button[aria-pressed=true] { opacity: 1; border-color: var(--paper); background: #d9cfb81f; } .chap.lock button:not([aria-pressed=true]) { opacity: .3; } .chap.lock button[aria-pressed=true] { opacity: 1; }
 #veil { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: #05070af2; color: var(--dim); }
 #fires { position: absolute; top: calc(88px + var(--t)); right: calc(18px + var(--r)); display: flex; gap: 9px; } #fires i { width: 11px; height: 11px; border-radius: 0 60% 60% 60%; transform: rotate(45deg); border: 1px solid #d9cfb859; background: #d9cfb812; transition: .5s; } #fires .on { background: var(--flame); border-color: var(--flame); box-shadow: 0 0 10px #f0a558aa; } #fires .low { background: #a8562a; border-color: #a8562a; } #fires .sealed { background: #9db4e0; border-color: #9db4e0; } .cine #fires, .gone #fires { visibility: hidden; }
@@ -116,3 +116,7 @@ kbd { font: 600 14px/1 var(--mincho); border: 1px solid #d9cfb880; border-radius
 @media (max-width: 560px) { #mates { font-size: 13px; line-height: 15px; gap: 0; } #mates li { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 @media (max-height: 480px) { .touch:not(.nomap) #candle { top: calc(116px + var(--t)); } .touch:not(.nomap) #bag, .touch:not(.nomap) #pocket { top: calc(120px + var(--t)); } }
 @media (max-height: 480px) { .touch #mini.big { left: 50%; transform: translateX(-50%); } }
+@media (max-width: 760px) { .chap { grid-template-columns: 1fr 1fr; } }
+/* what has been carried home, one chapter at a time */
+.shelf { grid-column: 1 / -1; margin: 0; font-size: 13px; color: #d9b26a; } @media (max-height: 480px) { .shelf { display: none; } }
+#next:not([hidden]) ~ #again { background: none; color: inherit; font-weight: 400; border: 1px solid #ffffff40; }

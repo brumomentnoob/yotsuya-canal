@@ -7,6 +7,7 @@
 import { chooseHides } from './spots.js';
 import { MANOR } from './manor.js';
 import { THEATRE } from './theatre.js';
+import { MOUNTAIN } from './mountain.js';
 export const CELL = 2;
 const DISTRICT = [
   '########################',
@@ -56,7 +57,7 @@ export const tileAt = (x, z) => tile(Math.floor(x / CELL), Math.floor(z / CELL))
 export const isRoom = t => t === 'r' || t === 'd' || t === ',' || HALL.has(t);
 export const isMass = t => t === '#' || isRoom(t);
 export const canStand = (t, gateOpen) => t === '.' || t === 'r' || t === 'd' || t === '=' || t === 'W' || t === ',' || t === 'e' || t === 'b' || (HALL.has(t) && !risen(t)) || (t === 'X' && gateOpen);
-const blocksSight = (t, gateOpen) => t === '#' || risen(t) || (t === 'X' && !gateOpen);
+const blocksSight = (t, gateOpen) => t === '#' || t === '%' || risen(t) || (t === 'X' && !gateOpen);
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -73,6 +74,7 @@ function findDoors() {
 export function floorY(x, z) {
   const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), t = tile(cx, cz);
   if (chapter === 2) return t === 'r' || t === 'e' ? .3 : t === 'd' || t === 'b' ? .2 : t === '.' || t === 'W' ? .12 : 0;
+  if (chapter === 4) return hill(t, z);
   if (chapter === 3) return level(t, cx, cz, z);
   if (t === 'r') return 0.3;
   if (t === 'd') {
@@ -90,6 +92,9 @@ export function floorY(x, z) {
 /** Chapter three: boards, seats and cellar. Steps run north to south between the floors at either end. */
 const LEVEL = { r: .3, d: .3, h: .3, k: .55, A: .55, B: .55, n: -1.15, '.': 0, X: 0, o: 0 };
 function level(t, cx, cz, z) { if (t !== 's') return LEVEL[t] ?? 0; const a = LEVEL[tile(cx, cz - 1)] ?? .3, b = LEVEL[tile(cx, cz + 1)] ?? .3; return a + (b - a) * Math.min(1, Math.max(0, z / CELL - cz)); }
+/** Chapter four climbs: up the path, past the house, up again to the graves. */
+const rise = (z, a, b) => { const k = Math.min(1, Math.max(0, (z - a) / (b - a))); return k * k * (3 - 2 * k); };
+const hill = (t, z) => t === 'r' || t === 'e' || t === 'd' ? .36 : -1.7 * rise(z, 51, 58.5) + 1.1 * rise(z, 27, 22);
 export const bridgeY = t => 0.6 * Math.sin(Math.PI * Math.min(1, Math.max(0, t)));
 
 /** Push a circle out of walls, water, the well and the torii pillars. */
@@ -150,7 +155,7 @@ export function findPath(ax, az, bx, bz, { water = false, gateOpen = false } = {
 
 export function ofudaPose(i) {
   const [cx, cz] = OFUDA_CELLS[i], c = centre(cx, cz);
-  const [dx, dz] = [[0, -1], [-1, 0], [1, 0], [0, 1]].find(([a, b]) => tile(cx + a, cz + b) === '#');
+  const [dx, dz] = [[0, -1], [-1, 0], [1, 0], [0, 1]].find(([a, b]) => '#%'.includes(tile(cx + a, cz + b)));
   if (chapter > 1) return { x: c.x + dx * .62, z: c.z + dz * .62, y: floorY(c.x, c.z) + .52, ry: Math.atan2(-dx, -dz) };
   return { x: c.x + dx * .86, z: c.z + dz * .86, y: floorY(c.x, c.z) + 1.35, ry: Math.atan2(-dx, -dz) };
 }
@@ -166,16 +171,16 @@ const CH1 = { MAP: DISTRICT, GATE_Z: 6, GATE_X: 24, SEALS_NEEDED: 5, START: { x:
 const ready = {};
 /** Make chapter n the current map. Cheap after the first time. */
 export function useChapter(n) {
-  n = n === 2 || n === 3 ? n : 1; if (n === chapter) return; chapter = n; let c = ready[n];
+  n = n > 1 && n < 5 ? n : 1; if (n === chapter) return; chapter = n; let c = ready[n];
   if (!c) {
-    turn = 0; c = ready[n] = { ...(n === 3 ? THEATRE : n === 2 ? MANOR : CH1) }; ({ MAP, GATE_Z, GATE_X, START, WELL, OFUDA_CELLS, BRAZIERS, BELL, ALTAR } = c); W = c.W = MAP[0].length; H = c.H = MAP.length; c.PILLARS = [...c.POSTS, WELL]; c.DOORS = DOORS = findDoors(); c.walkCells = walkCells = [];
+    turn = 0; c = ready[n] = { ...(n === 4 ? MOUNTAIN : n === 3 ? THEATRE : n === 2 ? MANOR : CH1) }; ({ MAP, GATE_Z, GATE_X, START, WELL, OFUDA_CELLS, BRAZIERS, BELL, ALTAR } = c); W = c.W = MAP[0].length; H = c.H = MAP.length; c.PILLARS = [...c.POSTS, WELL]; c.DOORS = DOORS = findDoors(); c.walkCells = walkCells = [];
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) if ('.rd=,ebhokns'.includes(tile(cx, cz))) walkCells.push([cx, cz]);
-    const h = c.hide; /* wardrobes indoors, great sake tubs outside */ c.HIDES = chooseHides({ cells: walkCells, centre, ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && cz > h.from && !(pass === 1 && tile(cx, cz) !== h.out), wall: (cx, cz) => tile(cx, cz) === '#', kind: (cx, cz) => tile(cx, cz) === 'r' || n === 3 ? 'closet' : 'tub', gap: h.gap, max: h.max,
+    const h = c.hide; /* wardrobes indoors, great sake tubs outside */ c.HIDES = chooseHides({ cells: walkCells, centre, ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && cz > h.from && !(pass === 1 && tile(cx, cz) !== h.out), wall: (cx, cz) => '#%'.includes(tile(cx, cz)), kind: (cx, cz) => tile(cx, cz) === 'r' || n > 2 ? 'closet' : 'tub', gap: h.gap, max: h.max,
       avoid: [...c.PROPS.map(([x, z, d = 1.5]) => ({ x, z, d })), ...OFUDA_CELLS.map((_, i) => ({ ...ofudaPose(i), d: 1.6 })), ...DOORS.map(d => ({ ...d, d: 1.75 })), { ...START, d: 5 }, { ...WELL, d: 2.6 }, { x: GATE_X, z: GATE_Z, d: 6 }] });
     { // many more places to look, once the furniture has its own
-      const two = n > 1, from = n === 3 ? 'rrh' : two ? 'r' : '.', list = c.OFUDA_CELLS = OFUDA_CELLS = [...OFUDA_CELLS], gap = two ? 2.6 : 4.2, far = (L, p, d) => L.every(q => Math.hypot(q.x - p.x, q.z - p.z) >= (q.d ?? d)), props = c.PROPS.map(([x, z, d = 1.5]) => ({ x, z, d })), was = list.map((_, i) => ofudaPose(i));
+      const two = n > 1, from = n === 4 ? 'r.' : n === 3 ? 'rrh' : two ? 'r' : '.', list = c.OFUDA_CELLS = OFUDA_CELLS = [...OFUDA_CELLS], gap = two ? 2.6 : 4.2, far = (L, p, d) => L.every(q => Math.hypot(q.x - p.x, q.z - p.z) >= (q.d ?? d)), props = c.PROPS.map(([x, z, d = 1.5]) => ({ x, z, d })), was = list.map((_, i) => ofudaPose(i));
       for (const [cx, cz] of [...walkCells].sort(([a, b], [e, d]) => (a * 37 + b * 91) % 101 - (e * 37 + d * 91) % 101)) {
-        if (list.length >= (n === 3 ? 46 : two ? 28 : 44) || cz < 5 || !from.includes(tile(cx, cz)) || !DIRS.some(([a, b]) => tile(cx + a, cz + b) === '#')) continue; list.push([cx, cz]); const p = ofudaPose(list.length - 1);
+        if (list.length >= (n > 2 ? 46 : two ? 28 : 44) || cz < 5 || !from.includes(tile(cx, cz)) || !DIRS.some(([a, b]) => '#%'.includes(tile(cx + a, cz + b)))) continue; list.push([cx, cz]); const p = ofudaPose(list.length - 1);
         if (far(was, p, gap) && far(props, p, 1.5) && far(c.HIDES, p, 1.6) && far(DOORS, p, 1.75) && far([START, WELL], p, 4) && !(cz < 8 && Math.abs(p.x - GATE_X) < 5)) was.push(p); else list.pop();
       }
     }
