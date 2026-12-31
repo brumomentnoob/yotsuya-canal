@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Haunted Japan Map</title>
-<meta name="claude:search" content="An atmospheric night map of Japan that launches six browser horror games. Tap a glowing pin to open a case file with the legend, players, chapters and one survival rule, then play or copy the link. Dark woodblock look with mist, wind and temple bells. A game hub, launcher or landing page.">
+<meta name="claude:search" content="An atmospheric night map of Japan that launches seven browser horror games. Tap a glowing pin to open a case file with the legend, players, chapters and one survival rule, then play or copy the link. Dark woodblock look with mist, wind and temple bells. A game hub, launcher or landing page.">
 <meta name="description" content="Three Japanese ghost stories you can play in the browser with friends. Pick a place on the map.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b101c">
@@ -178,6 +178,14 @@ const LOCATIONS = [
     synopsis: 'A maid was thrown down the castle well over one missing plate. Every night a voice in the well counts the others, from one. Nobody has ever told her ten.',
     rule: 'Be under a roof before she reaches nine.',
     url: 'https://okiku-nine-plates.onrender.com',
+  },
+  {
+    id: 'sakauchi', jp: '逆打ち', yomi: 'さかうち', en: 'Sakauchi, the backward pilgrimage',
+    region: 'Kōchi, on Shikoku 高知県', lat: 33.72, lon: 133.35, pref: 39, tag: [-34, 74],
+    kind: 'kaidan', legend: 'An original story from a pilgrim custom', players: '2–4 co-op, or alone', devices: 'PC and mobile', chapters: ['Ch. 1 The backward pilgrimage'],
+    synopsis: 'The eighty-eight temples of Shikoku are walked in order. A mother walked them backwards sixteen times, to call back her drowned daughter. Shino has come home, with her face the wrong way round. In Japanese and English.',
+    rule: 'When the dead go by, walk backwards.',
+    url: 'https://sakauchi-pilgrimage.onrender.com',
   },
 ];
 const FILTERS = [['all', 'All'], ['kaidan', 'Classic Kaidan'], ['urban', 'Urban Legend'], ['locked', 'Locked']].filter(([k]) => k !== 'locked' || LOCATIONS.some(p => p.locked));
