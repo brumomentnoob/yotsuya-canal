@@ -42,6 +42,7 @@ export function makeMist(scene, layers) {
     const o = new THREE.Mesh(new THREE.PlaneGeometry(W * CELL, H * CELL).rotateX(-Math.PI / 2), m); o.position.set(W * CELL / 2, y, H * CELL / 2); o.renderOrder = 4 + i; g.add(o); all.push(o);
   }
   scene.add(g); return { group: g, set(n) { all.forEach((o, i) => { o.visible = i < n; o.material.uniforms.uK.value = n < 4 ? 1.5 : 1; }); },
+    /** chapter three: a little on every floor */ storeys() { [-4.66, -2.24, .12, -4.3, -1.86].forEach((y, i) => { all[i].position.y = y; }); },
     /** chapter two: some sheets lie in the underpass, some along the clinic floor */ split() { [-2.22, .14, -1.85, .5, -1.45].forEach((y, i) => { all[i].position.y = y; }); } };
 }
 /** Upright wisps that hang in doorways and at alley mouths, always turning to face you. */

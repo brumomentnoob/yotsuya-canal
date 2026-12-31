@@ -1,6 +1,7 @@
 // What happened here, in the order you are likely to find it out.
+import { both as _, live } from './say.js';
 import { SPOTS, floorY, chapter } from './map.js';
-export const relicPlaces = () => SPOTS.map(s => ({ x: s.x, z: s.z, y: floorY(s.x, s.z) + (chapter === 2 ? .315 : .3), ry: s.ry + .4 }));
+export const relicPlaces = () => SPOTS.map(s => ({ x: s.x, z: s.z, y: floorY(s.x, s.z) + (chapter > 1 ? .315 : .3), ry: s.ry + .4 }));
 export const STORY = {
   1: {
     kanji: '口裂け女', place: 'Gifu, summer 1979', record: 'Police file 79-1206',
@@ -28,4 +29,17 @@ export const STORY = {
     ],
     ends: { true: ['Up onto the roof', 'The card is in the morning paper, with her name. Below you, the one lit window goes dark.', 'Record: corrected'], cursed: ['Up onto the roof', 'You are out. A week later a letter comes: your appointment has been confirmed.', 'Record: falsified'], lost: ['The clinic is open', 'In the morning the door is locked, as it has been for eleven years. The chair is still warm.', 'Record: falsified'] },
   },
+  3: live({
+    kanji: '閉店後', place: _('Kagamiya Department Store, Gifu', '鏡屋百貨店、岐阜'), record: _('Staff file 68-17', '従業員名簿 68-17'),
+    intro: [[0.4, 3.2, _('Before the clinic, before the mask, she sold lipstick here.', '診療所より前、マスクより前、彼女はここで口紅を売っていた。')], [3.6, 8.6, _('本日は、ご来店ありがとうございました。間もなく閉店の時間です。|Thank you for visiting us today. The store will now close.', '本日は、ご来店ありがとうございました。間もなく閉店の時間です。')], [9.6, 13.4, _('A customer told her she would be pretty, if only she smiled more.', 'ある客が言った。もっと笑えば、きれいなのに。')], [14.6, 18.2, _('Put her four things back on her counter. When the lights come on again, count the dummies.', '四つの品を、彼女の売り場へ。明かりが戻ったら、マネキンを数えること。')]],
+    relic: { take: _('Take the customer card', 'お客様カードを取る'), name: _('A customer card, 1968', '昭和四十三年のお客様カード'), text: _('"The young lady at cosmetics was very kind to my mother. Please tell her so." Stamped: received. Nobody told her.', '「化粧品売り場の方が、母にとても親切でした。どうかお伝えください」。受付印がある。誰も、伝えなかった。'), kind: 'card' },
+    beats: [
+      { on: (e, s) => e.type === 'pickup' && s.coins >= 1 && !['candy', 'pomade'].includes(e.kind), from: _('A staff notice', '従業員への通知'), text: _('"Smile until the last customer has left the building."', '「最後のお客様が建物を出られるまで、笑顔で」'), fx: 'lamps' },
+      { on: e => e.type === 'chime', from: _('The night watchman\'s book', '警備員の日誌'), text: _('"Twenty-four dummies on the plan. I counted twenty-five. I am not going to count again."', '「図面では二十四体。数えたら二十五体。もう数えない」'), fx: '' },
+      { on: e => e.type === 'laid', from: _('Under the counter', '売り場の下'), text: _('Her place has been dusted every day for eleven years. A card with her name on it is still somewhere in the store.', '十一年間、毎日埃が払われていた。彼女の名を書いたカードが、まだ店のどこかにある。'), fx: 'doors' },
+      { on: e => e.type === 'shutter', from: _('The loudspeaker', '館内放送'), text: _('"A customer is asking for a member of staff at cosmetics."', '「化粧品売り場の係の方、お客様がお呼びです」'), fx: 'dark' },
+    ],
+    hint: _('It only ends if the customer card leaves with you, and everybody walks out.', 'お客様カードを持って、全員で外へ出れば、終わる。'),
+    ends: { true: [_('Somebody tells her', '伝えられた言葉'), _('You read the card aloud through the shutter. Inside, for the first time, she does not ask anything. The lights go out one floor at a time.', 'シャッター越しに、カードを読み上げる。彼女は初めて、何も尋ねなかった。一階ずつ、明かりが消えていく。'), _('Employee: thanked', '従業員：感謝')], cursed: [_('Out on the pavement', '歩道の上'), _('You are out. In the window behind you there is a new dummy, wearing your clothes.', '外へ出た。背後のショーウインドウに、新しいマネキンが一体。あなたの服を着ている。'), _('Employee: on duty', '従業員：勤務中')], lost: [_('The store opens at ten', '開店は十時'), _('In the morning the staff count the dummies, and order one more red coat.', '朝、店員がマネキンを数える。そして赤いコートを、もう一着注文する。'), _('Employee: on duty', '従業員：勤務中')] },
+  }),
 };

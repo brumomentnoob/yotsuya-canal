@@ -20,7 +20,7 @@ export function makeTextures(n) {
     try { for (let i = 0; i < size; i++) { const w = new Baker(); crew.push(w); w.onerror = e => { e.preventDefault?.(); here(); }; w.onmessage = e => { if (over) return; put(e.data.name, e.data.raw); left.delete(e.data.name); tick(); left.size ? next(w) : end(); }; next(w); } } catch { here(); }
     setTimeout(() => { if (left.size === names.length) here(); }, 2500); // a worker that never answers
   });
-  T.need = (ch, tick = () => {}) => { const names = Object.keys(R).filter(k => (!R[k].ch || R[k].ch === ch) && !done[k]); const p = names.length ? bakeAway(names, () => tick(1 / names.length)) : Promise.resolve(); for (const k of names) done[k] = p; return Promise.all(Object.keys(R).filter(k => !R[k].ch || R[k].ch === ch).map(k => done[k])); };
+  T.need = (ch, tick = () => {}) => { const fits = k => !R[k].ch || R[k].ch === ch || (ch === 3 && R[k].ch === 2), names = Object.keys(R).filter(k => fits(k) && !done[k]); const p = names.length ? bakeAway(names, () => tick(1 / names.length)) : Promise.resolve(); for (const k of names) done[k] = p; return Promise.all(Object.keys(R).filter(fits).map(k => done[k])); };
   return T;
 }
 

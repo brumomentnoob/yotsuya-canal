@@ -1,9 +1,11 @@
 // The neighbourhood as a tile map. Shared by the server, solo play and the renderer.
 //   #  house lot   .  street   p  park   r  room   d  sliding door
 //   R  railway     =  level crossing     X  road that runs off into the fog
+//   f  shop floor          (chapter three)
 //   s  stair       u  underpass  h  hallway  1 2 3  fire doors   D  the clinic's front door       (chapter two)
 import { chooseHides } from './spots.js';
 import { CLINIC } from './clinic.js';
+import { STORE } from './store.js';
 export const CELL = 2;
 const TOWN = [
   '########################',
@@ -40,25 +42,25 @@ const TOWN = [
   '########################',
 ];
 /** Everything below belongs to whichever chapter is in use. A server can run rooms in different chapters, so each Sim calls useChapter before it does anything. */
-export let chapter = 0, MAP, W, H, COINS_NEEDED, START, PHONE, TAXI, DOORS, walkCells, POLES, SPOTS, MACHINES, HIDES, BREAKERS, FIRE, EXIT, EXAM;
+export let chapter = 0, MAP, W, H, COINS_NEEDED, START, PHONE, TAXI, DOORS, walkCells, POLES, SPOTS, MACHINES, HIDES, BREAKERS, FIRE, EXIT, EXAM, DOLLS = [], ISLES = [], DESK = null;
 let COLLIDERS, CAR;
 export const RAIL_Z0 = 30, RAIL_Z1 = 34;
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export const tile = (cx, cz) => (cz < 0 || cz >= H || cx < 0 || cx >= W) ? '#' : MAP[cz][cx];
 export const tileAt = (x, z) => tile(Math.floor(x / CELL), Math.floor(z / CELL));
-export const isRoom = t => t === 'r' || t === 'd' || t === 'D' || t === 'u' || t === 'h' || t === '1' || t === '2' || t === '3';
-export const isMass = t => t === '#' || (chapter !== 2 && isRoom(t));
+export const isRoom = t => t === 'r' || t === 'd' || t === 'D' || t === 'u' || t === 'h' || t === 'f' || (t === 's' && chapter === 3) || t === '1' || t === '2' || t === '3';
+export const isMass = t => t === '#' || (chapter === 1 && isRoom(t));
 /** env: {train, taxi, shut, exit, lock} says what is in the way right now; shut is a bit for each closed fire door */
 const shut = (t, env) => t >= '1' && t <= '3' && !!((env?.shut || 0) >> (t - 1) & 1);
-export const canStand = (t, env) => t === '.' || t === 'p' || t === 'r' || t === 'd' || t === 'D' || (t === '=' && !env?.train) || t === 's' || t === 'u' || t === 'h' || (t >= '1' && t <= '3' && !shut(t, env)) || (t === 'X' && chapter === 2 && !!env?.exit);
-const blocksSight = (t, env) => t === '#' || (t === 'D' && !!env?.lock) || shut(t, env) || (t === 'X' && chapter === 2 && !env?.exit) || ((t === 'R' || t === '=') && env?.train);
+export const canStand = (t, env) => t === '.' || t === 'p' || t === 'r' || t === 'd' || t === 'D' || (t === '=' && !env?.train) || t === 's' || t === 'u' || t === 'h' || t === 'f' || (t >= '1' && t <= '3' && !shut(t, env)) || (t === 'X' && chapter > 1 && !!env?.exit);
+const blocksSight = (t, env) => t === '#' || (t === 'D' && !!env?.lock) || shut(t, env) || (t === 'X' && chapter > 1 && !env?.exit) || ((t === 'R' || t === '=') && env?.train);
 export const centre = (cx, cz) => ({ x: (cx + .5) * CELL, z: (cz + .5) * CELL });
 
 /** Trains keep their own time: bells, then seven seconds of steel, every 80 seconds. */
 export const TRAIN = { period: 80, warn: 8, pass: 7, offset: 48 };
 export function trainAt(t) {
-  if (chapter === 2) return { warn: false, pass: false, k: 9, dir: 1 };
+  if (chapter > 1) return { warn: false, pass: false, k: 9, dir: 1 };
   const k = (t + TRAIN.offset) % TRAIN.period;
   return { warn: k < TRAIN.warn + TRAIN.pass, pass: k >= TRAIN.warn && k < TRAIN.warn + TRAIN.pass, k: (k - TRAIN.warn) / TRAIN.pass, dir: Math.floor((t + TRAIN.offset) / TRAIN.period) % 2 ? 1 : -1 };
 }
@@ -101,25 +103,37 @@ const clinic = { ...CLINIC,
     c.COLLIDERS = [...c.SPOTS, ...c.MACHINES, ...c.HIDES, EXAM];
   },
 };
+const mall = { ...STORE,
+  fill(c) {
+    c.DOLLS = STORE.DOLLS.map(([x, z, k], i) => ({ x, z, k, r: .3, yaw: (i * 2.4) % 6.283 })); c.DESK = STORE.DESK; c.ISLES = STORE.ISLES.map(([x, z]) => ({ x, z, r: .58, d: 2 })); c.TUBES = STORE.TUBES.map(([cx, cz, along]) => ({ ...centre(cx, cz), along })); c.POLES = c.TUBES.map(p => ({ ...p, dx: 0, dz: 0, lit: true })); c.MACHINES = [[5, 28, 0, -1], [18, 28, 0, -1]].map(machine); const solid = [...c.DOLLS, ...c.ISLES, ...c.MACHINES, c.DESK, { ...EXIT, d: 4 }];
+    c.SPOTS = chooseSpots(solid, 24, (t, cx, cz) => cz > 2 && cz < 26 && 'rf'.includes(t), (cx, cz) => far([c.DESK, EXIT], centre(cx, cz), 3));
+    c.HIDES = chooseHides({ cells: walkCells, centre, ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && !(pass === 1 && tile(cx, cz) !== 'f') && cz > 3 && cz < 26, wall: (cx, cz) => tile(cx, cz) === '#', kind: (cx, cz) => tile(cx, cz) === 'r' ? 'closet' : 'locker', gap: 6, max: 14,
+      avoid: [...c.SPOTS.map(p => ({ ...p, d: 1.5 })), ...solid.map(p => ({ ...p, d: p.d || 1.7 })), ...DOORS.map(d => ({ ...d, d: 1.75 })), { x: 20, z: 28, d: 3 }, { x: 28, z: 28, d: 3 }, { x: 20, z: 33, d: 3 }, { x: 28, z: 33, d: 3 }, { x: 24, z: 51, d: 3 }] });
+    for (const [on, max, gap] of [['r', 40, 2.4], ['f', 52, 4]]) chooseSpots(solid, max, (t, cx, cz) => cz > 2 && cz < 26 && on.includes(t), (cx, cz) => far([c.DESK, EXIT], centre(cx, cz), 3) && far([...c.HIDES, ...c.MACHINES], centre(cx, cz), 1.75), gap, c.SPOTS);
+    c.COLLIDERS = [...c.SPOTS, ...c.MACHINES, ...c.HIDES, ...c.DOLLS, ...c.ISLES, c.DESK];
+  },
+};
 export let TUBES;
 const ready = {};
 /** Make chapter n the current map. Cheap after the first time. */
 export function useChapter(n) {
-  n = n === 2 ? 2 : 1; if (n === chapter) return; chapter = n; let c = ready[n];
+  n = n === 2 || n === 3 ? n : 1; if (n === chapter) return; chapter = n; let c = ready[n];
   if (!c) {
-    c = ready[n] = { ...(n === 2 ? clinic : town) }; ({ MAP, START, PHONE, TAXI, EXIT, EXAM } = c); W = c.W = MAP[0].length; H = c.H = MAP.length; DOORS = c.DOORS = []; walkCells = c.walkCells = [];
+    c = ready[n] = { ...(n === 3 ? mall : n === 2 ? clinic : town) }; ({ MAP, START, PHONE, TAXI, EXIT, EXAM } = c); W = c.W = MAP[0].length; H = c.H = MAP.length; DOORS = c.DOORS = []; walkCells = c.walkCells = [];
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       if (canStand(tile(cx, cz))) walkCells.push([cx, cz]);
-      if (tile(cx, cz) === 'd' || tile(cx, cz) === 'D') { const [dx, dz] = DIRS.find(([a, b]) => n === 2 ? canStand(tile(cx + a, cz + b)) : tile(cx + a, cz + b) === '.'), o = n === 2 ? 0 : .5; DOORS.push({ main: tile(cx, cz) === 'D', cx, cz, dx, dz, x: (cx + .5 + dx * o) * CELL, z: (cz + .5 + dz * o) * CELL }); }
+      if (tile(cx, cz) === 'd' || tile(cx, cz) === 'D') { const [dx, dz] = DIRS.find(([a, b]) => n > 1 ? canStand(tile(cx + a, cz + b)) : tile(cx + a, cz + b) === '.'), o = n > 1 ? 0 : .5; DOORS.push({ main: tile(cx, cz) === 'D', cx, cz, dx, dz, x: (cx + .5 + dx * o) * CELL, z: (cz + .5 + dz * o) * CELL }); }
     }
     c.fill(c); c.CAR = [-1.6, -.5, .6, 1.6].map(d => ({ x: TAXI.x + d, z: TAXI.z, r: .92 }));
   }
-  ({ MAP, W, H, COINS_NEEDED, START, PHONE, TAXI, DOORS, walkCells, POLES, SPOTS, MACHINES, HIDES, BREAKERS, FIRE, EXIT, EXAM, COLLIDERS, CAR, TUBES = [] } = c);
+  ({ MAP, W, H, COINS_NEEDED, START, PHONE, TAXI, DOORS, walkCells, POLES, SPOTS, MACHINES, HIDES, BREAKERS, FIRE, EXIT, EXAM, COLLIDERS, CAR, TUBES = [], DOLLS = [], ISLES = [], DESK = null } = c);
 }
 
 /** How deep the underpass lies, and the two flights of stairs that lead to it: [z at the top, z at the bottom]. */
 export const DEEP = 2.4, FLIGHTS = [[58, 54], [38, 42]];
-export function floorY(x, z) { const t = tileAt(x, z); if (chapter === 2) { if (t === 'u') return -DEEP; if (t !== 's') return 0; const [a, b] = z > 48 ? FLIGHTS[0] : FLIGHTS[1]; return -DEEP * Math.min(1, Math.max(0, (z - a) / (b - a))); } return t === 'r' ? .12 : t === '=' ? .06 : 0; }
+/** Chapter three goes down: the roof at nought, one floor, another floor. */
+export const STOREY = 2.4; const ramp = (z, a, b) => Math.min(1, Math.max(0, (z - a) / (b - a)));
+export function floorY(x, z) { const t = tileAt(x, z); if (chapter === 3) return z >= 52 ? -STOREY * ramp(z, 56, 52) : z >= 32 ? -STOREY : z >= 28 ? -STOREY * (1 + ramp(z, 32, 28)) : -STOREY * 2; if (chapter === 2) { if (t === 'u') return -DEEP; if (t !== 's') return 0; const [a, b] = z > 48 ? FLIGHTS[0] : FLIGHTS[1]; return -DEEP * Math.min(1, Math.max(0, (z - a) / (b - a))); } return t === 'r' ? .12 : t === '=' ? .06 : 0; }
 
 export function resolve(x, z, r, env) {
   for (let pass = 0; pass < 2; pass++) {

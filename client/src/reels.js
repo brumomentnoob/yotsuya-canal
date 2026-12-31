@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Batch } from './batch.js';
 import { draw } from './textures.js';
 import { key, cutTo } from './cutscene.js';
+import { reelThree } from './reel3.js';
 import { operation } from './reel-clinic.js';
 import platformUrl from './voice/platform.mp3?url';
 
@@ -80,4 +81,4 @@ function lastTrain({ root, M: own, world, stage, from, low, lamp, sfx }) {
 export function samples(M) {
   const g = new THREE.BoxGeometry(.01, .01, .01), a = new THREE.InstancedMesh(g, M.sign, 1), b = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0, side: THREE.DoubleSide }), 1), c = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0 })), d = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: M.sign.map })), e = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true })); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(72).fill(1), 3)); a.setColorAt(0, new THREE.Color()); return [a, b, c, d, e];
 }
-export const REELS = { 1: lastTrain, 2: operation };
+export const REELS = { 1: lastTrain, 2: operation, 3: reelThree };

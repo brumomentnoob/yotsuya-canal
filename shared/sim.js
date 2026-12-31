@@ -5,6 +5,7 @@ import { LINES } from './voice.js';
 import { hiding, freshHide } from './hide.js';
 import { tellTales } from './tale.js';
 import { night, NIGHT } from './night.js';
+import { store, HERS, LETTER } from './store.js';
 
 export const RULES = {
   walk: 2.5, sprint: 4.3, radius: .32, reach: 1.75, graceSeconds: 24, reviveSeconds: 3.2, bleedSeconds: 20, killSeconds: 3.3, falls: 1, crawl: .75,
@@ -18,8 +19,8 @@ export class Sim {
   constructor({ solo = false, seed = (Math.random() * 2 ** 32) >>> 0, chapter = 1, last = null, intro = 0 } = {}) {
     this.ch = chapter; useChapter(chapter);
     this.solo = solo; this.rng = seed; this.t = 0; this.phase = 'play'; this.players = new Map(); this.events = [];
-    this.quiet = 0; this.last = {}; this.coins = 0; this.call = -1; this.taxi = false; this.items = []; this.env = { train: false, taxi: false, shut: 0, exit: false, lock: false }; if (chapter === 2) { this.night = this.freshNight(last); this.stockNight(last); } else this.stock(last);
-    this.laid = { it: this.items.filter(o => o.kind === 'coin' || o.kind === 'key').map(o => o.i), sw: this.items.filter(o => o.kind === 'candy' || o.kind === 'pomade').map(o => o.i), br: this.night?.site || [] }; // for the next match to avoid
+    this.quiet = 0; this.last = {}; this.coins = 0; this.call = -1; this.taxi = false; this.items = []; this.env = { train: false, taxi: false, shut: 0, exit: false, lock: false }; if (chapter === 2) { this.night = this.freshNight(last); this.stockNight(last); } else if (chapter === 3) { this.store = this.freshStore(); this.stockStore(last); } else this.stock(last);
+    this.laid = { it: this.items.filter(o => o.kind !== 'candy' && o.kind !== 'pomade').map(o => o.i), sw: this.items.filter(o => o.kind === 'candy' || o.kind === 'pomade').map(o => o.i), br: this.night?.site || [] }; // for the next match to avoid
     this.ghost = { x: 24, z: 20, yaw: 0, mode: 'dormant', timer: RULES.graceSeconds, target: null, path: [], repath: 0, lost: 0, ran: 0, lonely: 0, ask: null, bare: false };
     this.startTale(intro, seed, this.items.map(o => SPOTS[o.i]));
   }
@@ -69,8 +70,8 @@ export class Sim {
     if (this.asking(p)) return; if (p.hide < 0 && this.takeRelic(p)) return;
     if (this.asking(p)) return; if (p.hide >= 0) return this.leaveHide(p);
     const i = this.items.findIndex(o => dist(SPOTS[o.i], p) < RULES.reach);
-    if (i >= 0) { const o = this.items.splice(i, 1)[0], s = SPOTS[o.i]; if (o.kind === 'coin' || o.kind === 'key') this.coins++; else p[o.kind]++; if (this.ghost.mode === 'dormant') this.ghost.timer = Math.min(this.ghost.timer, 7); this.emit('pickup', { id: p.id, kind: o.kind, x: s.x, z: s.z, coins: this.coins }); return; }
-    if (this.ch === 2) { this.useNight(p) || this.tryHide(p); return; }
+    if (i >= 0) { const o = this.items.splice(i, 1)[0], s = SPOTS[o.i]; if (o.kind === 'coin' || o.kind === 'key' || HERS.includes(o.kind)) { this.coins++; this.store?.got.push(o.kind); } else p[o.kind]++; if (this.ghost.mode === 'dormant') this.ghost.timer = Math.min(this.ghost.timer, 7); this.emit('pickup', { id: p.id, kind: o.kind, x: s.x, z: s.z, coins: this.coins }); return; }
+    if (this.ch === 2) { this.useNight(p) || this.tryHide(p); return; } if (this.ch === 3) { this.useStore(p) || this.tryHide(p); return; }
     if (dist(PHONE, p) < 2.1 && this.call < 0) {
       if (this.coins < COINS_NEEDED) return this.emit('tell', { id: p.id, msg: `The line is dead without ${COINS_NEEDED - this.coins} more ten-yen coins.` });
       this.call = RULES.taxiSeconds; this.emit('call', { id: p.id });
@@ -146,7 +147,7 @@ export class Sim {
   }
 
   tick(dt) {
-    if (this.phase !== 'play') return; useChapter(this.ch); if (this.opening(dt)) return; this.t += dt; this.quiet = Math.max(0, this.quiet - dt); if (this.ch === 2) this.tickNight(dt); const tr = trainAt(this.t);
+    if (this.phase !== 'play') return; useChapter(this.ch); if (this.opening(dt)) return; this.t += dt; this.quiet = Math.max(0, this.quiet - dt); if (this.ch === 2) this.tickNight(dt); if (this.ch === 3) this.tickStore(dt); const tr = trainAt(this.t);
     if (tr.pass && !this.env.train) for (const o of [...this.players.values(), this.ghost]) if (tileAt(o.x, o.z) === '=') { o.z = o.z < 32 ? RAIL_Z0 - .5 : RAIL_Z1 + .5; if (o.id) { this.emit('correct', { id: o.id, x: o.x, z: o.z }); this.emit('gust', { id: o.id }); } }
     this.env.train = tr.pass;
     if (this.call > 0 && (this.call -= dt) <= 0) { this.call = 0; this.taxi = this.env.taxi = true; this.emit('taxi'); this.speak('taxi', { wait: 4 }); for (const p of this.players.values()) { const [x, z] = resolve(p.x, p.z, RULES.radius, this.env); if (x !== p.x || z !== p.z) { p.x = x; p.z = z; this.emit('correct', { id: p.id, x, z }); } } }
@@ -154,7 +155,7 @@ export class Sim {
     const alive = [...this.players.values()].filter(p => p.state !== 'taken'), up = alive.filter(p => p.state === 'up');
     if (this.players.size && !up.length) { if (alive.some(p => p.kill > 0)) return; // let the scene finish
       this.phase = 'lost'; this.emit('lost'); }
-    else if (this.ch === 2) { if (this.env.exit && up.length && alive.every(p => p.state === 'up' && p.z < 5.6 && !this.asking(p))) { this.phase = 'won'; this.emit('won', { saved: up.length, of: this.players.size }); } }
+    else if (this.ch > 1) { if (this.env.exit && up.length && alive.every(p => p.state === 'up' && p.z < 5.6 && !this.asking(p))) { this.phase = 'won'; this.emit('won', { saved: up.length, of: this.players.size }); } }
     else if (this.taxi && up.length && alive.every(p => p.state === 'up' && dist(p, TAXI) < 4 && !this.asking(p))) { this.phase = 'won'; this.emit('won', { saved: up.length, of: this.players.size }); }
   }
   tickPlayer(p, dt) {
@@ -175,7 +176,7 @@ export class Sim {
   facing(p, o) { const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz) || 1; return (-Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz) / d; }
 
   // ---- her ----
-  get anger() { return this.ch === 2 ? this.env.exit ? 1 : (this.coins + this.lit) / 6 * .85 : this.call >= 0 ? 1 : Math.min(1, this.coins / COINS_NEEDED * .85); }
+  get anger() { return this.ch === 3 ? this.env.exit ? 1 : (this.coins + this.store.put.length) / 8 * .85 : this.ch === 2 ? this.env.exit ? 1 : (this.coins + this.lit) / 6 * .85 : this.call >= 0 ? 1 : Math.min(1, this.coins / COINS_NEEDED * .85); }
   wander() { const g = this.ghost; g.mode = 'wander'; this.release(); g.path = []; g.lonely = 0; g.lost = g.ran = 0; g.bare = false; }
   hunt(p) { const g = this.ghost; g.mode = 'hunt'; g.ask = null; g.target = p.id; g.lost = g.repath = 0; g.bare = true; this.emit('hunt', { id: p.id, x: g.x, z: g.z }); }
   place(list, p, a, b, seen) { const c = list.filter(q => { const d = dist(q, p); return d > a && d < b && !this.up().some(o => dist(o, q) < a) && (seen === undefined || lineOfSight(p.x, p.z, q.x, q.z, this.env) === seen); }); if (!c.length) return false; const q = c[Math.floor(this.rand() * c.length)]; this.ghost.x = q.x; this.ghost.z = q.z; this.ghost.path = []; return true; }
@@ -185,6 +186,7 @@ export class Sim {
     switch (g.mode) {
       case 'search': return this.tickSearch(dt, 2.5 + .6 * this.anger);
       case 'dormant': case 'banished': case 'feast': if ((g.timer -= dt) > 0) return; { const first = g.mode === 'dormant'; this.place(cells(), any, 13, 30, false); this.wander(); g.lonely = first ? 14 : 6; if (first) { this.emit('first'); this.speak('first', { wait: 2 }); } else if (any.marked > 0) this.speak('marked', { wait: 1 }); } return;
+      case 'pose': return this.tickPose(dt, up);
       case 'trapped': if ((g.timer -= dt) < 0) this.wander(); return;
       case 'confused': if ((g.timer -= dt) < 0) this.wander(); return;
       case 'candy': this.stride(dt, 3); if ((g.timer -= dt) < 0) { this.emit('ate', { x: g.x, z: g.z }); this.wander(); } return;
@@ -217,7 +219,7 @@ export class Sim {
   startHunt(p) { this.hunt(p); }
   calmHer() { this.wander(); }
   giveUp(p) { this.emit('lostTrail', { id: p.id, hid: 1 }); this.speak('lost', { wait: .5 }); p.cool = Math.max(p.cool, 8); this.wander(); }
-  notice(up, range) { if (this.night?.dark > 0) range *= .45; let best = null, bd = 99; for (const p of up) { if (p.hide >= 0) continue; const d = dist(p, this.ghost), r = p.light ? range : range * .55; if (p.cool <= 0 && d < r && d < bd && lineOfSight(this.ghost.x, this.ghost.z, p.x, p.z, this.env)) { best = p; bd = d; } } return best; }
+  notice(up, range) { if (this.night?.dark > 0 || this.store?.dark > 0) range *= .45; let best = null, bd = 99; for (const p of up) { if (p.hide >= 0) continue; const d = dist(p, this.ghost), r = p.light ? range : range * .55; if (p.cool <= 0 && d < r && d < bd && lineOfSight(this.ghost.x, this.ghost.z, p.x, p.z, this.env)) { best = p; bd = d; } } return best; }
   approach(p) { const g = this.ghost; g.mode = 'approach'; g.target = p.id; g.lost = g.ran = g.repath = 0; this.emit('approach', { id: p.id, x: g.x, z: g.z }); this.speak('approach', { wait: .4 }); }
   chase(t, los, dt) { const g = this.ghost; if ((g.repath -= dt) < 0) { g.repath = .35; g.path = findPath(g.x, g.z, t.x, t.z, this.env) || []; } if (los && dist(t, g) < 2.8) g.path = [{ x: t.x, z: t.z }]; }
   stride(dt, speed) { const g = this.ghost; let left = speed * dt; while (left > 0 && g.path.length) { const n = g.path[0]; if (this.env.train && tileAt(n.x, n.z) === '=') return; const dx = n.x - g.x, dz = n.z - g.z, d = Math.hypot(dx, dz); if (d > .01) g.yaw = Math.atan2(dx, dz); if (d <= left) { g.x = n.x; g.z = n.z; g.path.shift(); left -= d; } else { g.x += dx / d * left; g.z += dz / d * left; left = 0; } } }
@@ -225,11 +227,11 @@ export class Sim {
   snapshot() {
     const g = this.ghost, hid = g.mode === 'dormant' || g.mode === 'banished';
     return {
-      ...this.taleState(), ch: this.ch, ...(this.ch === 2 ? this.nightState() : null), t: r2(this.t), ph: this.phase, coins: this.coins, call: Math.ceil(this.call), taxi: this.taxi, it: this.items.map(o => [o.i, { coin: 'c', candy: 'a', pomade: 'p', key: 'k' }[o.kind]]),
+      ...this.taleState(), ch: this.ch, ...(this.ch === 2 ? this.nightState() : this.ch === 3 ? this.storeState() : null), t: r2(this.t), ph: this.phase, coins: this.coins, call: Math.ceil(this.call), taxi: this.taxi, it: this.items.map(o => [o.i, { coin: 'c', candy: 'a', pomade: 'p', key: 'k', ...LETTER }[o.kind]]),
       g: hid ? null : { x: r2(g.x), z: r2(g.z), yaw: r2(g.yaw), m: g.mode === 'search' && g.here ? 'listen' : g.mode, tg: g.target, bare: g.bare ? 1 : 0 }, q: g.ask && { id: g.ask.id, st: g.ask.stage, l: r2(g.ask.left), of: r2(g.ask.of) },
       p: [...this.players.values()].map(p => ({ id: p.id, n: p.name, s: p.slot, x: r2(p.x), z: r2(p.z), yaw: r2(p.yaw), pt: r2(p.pitch), l: p.light ? 1 : 0, sp: p.sprint ? 1 : 0, mv: p.moving ? 1 : 0, d: Math.round(p.dread), st: p.state, b: Math.ceil(p.bleed), ...this.hideState(p), rv: r2(p.revive), k: p.kill > 0 ? 1 : 0, c: p.candy, pm: p.pomade, mk: p.marked > 0 ? 1 : 0, ...(this.ch === 2 ? { no: r2(p.noise || 0) } : null) })),
     };
   }
 }
-Object.assign(Sim.prototype, hiding); Object.defineProperties(Sim.prototype, Object.getOwnPropertyDescriptors(night)); Object.defineProperty(Sim.prototype, 'HIDES', { get: () => HIDES });
+Object.assign(Sim.prototype, hiding, store); Object.defineProperties(Sim.prototype, Object.getOwnPropertyDescriptors(night)); Object.defineProperty(Sim.prototype, 'HIDES', { get: () => HIDES });
 tellTales(Sim.prototype);
