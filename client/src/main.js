@@ -344,7 +344,7 @@ function standUp(id) { const m = mates.get(id); if (!m) return; if (m.drop.on) m
 function endCine() {
   if (me.state === 'up') return recover();
   const near = [...mates.values()].filter(m => m.st === 'up').sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0]; // you come round facing whoever might help
-  me.yaw = near ? Math.atan2(-(near.x - me.x), -(near.z - me.z)) : cine.yaw; me.pitch = 0; me.fall = 1; me.lantern = true; quitCine(); post.fresh = true; if (ownEnd) return showDeath(lastWhy); fx.eye = .001; say('You are still breathing. You cannot stand.', 4);
+  me.yaw = near ? Math.atan2(-(near.x - me.x), -(near.z - me.z)) : cine.yaw ?? cine.y0; me.pitch = 0; me.fall = 1; me.lantern = true; quitCine(); post.fresh = true; if (ownEnd) return showDeath(lastWhy); fx.eye = .001; say('You are still breathing. You cannot stand.', 4);
 }
 let lastWhy = 'caught';
 function showDeath(why) { const [ch, a, b] = DEATH[why] || DEATH.axe; document.fonts?.load('40px Brush', ch).then(() => brush($('deadK'), ch), () => brush($('deadK'), ch)); brush($('deadK'), ch); $('deadWhy').textContent = a; $('deadSub').textContent = b; const e = $('dead'); e.classList.remove('out'); e.hidden = false; deadT = 3.1; }
