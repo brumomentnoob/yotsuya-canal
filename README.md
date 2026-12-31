@@ -73,3 +73,7 @@ Down the pass road in the car, the navigation goes blank, the engine dies, and y
 - `client/src/cutscene.js` plays it, `client/src/reels.js` and the `reel-*.js` files beside it hold the shots, sets and sound cues, and `setkit.js` the tools for building a set that only exists for a few seconds. The picture depends only on the time left, which every snapshot carries (`in`), so all players see the same second.
 - Its last frame is the first frame of the game: same place, same direction, no loading. Somebody who joins with less than 3 seconds to go steps straight into the game.
 - `handOff()` in `main.js` is the one place that ends it. It restores position, view, field of view, blur and eyelids, and removes every prop, lamp and sound, whether it was skipped, finished or left.
+
+## The monster
+
+The body is sculpted as distance fields in `tools/sculpt` and packed into `client/src/*.mesh.js`. To rebuild after a change: `npm i --no-save meshoptimizer`, then `node tools/sculpt/<name>.mjs make client/src/<name>.mesh.js`. `client/src/sculpt.js` hangs it on the skeleton and lights it.

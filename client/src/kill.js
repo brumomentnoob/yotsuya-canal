@@ -32,7 +32,7 @@ export class Kill {
   /** Light him from behind, so he is a shape with a blade before he is a man. */
   pin(ghost, rim) {
     const { p, me, t } = this, { R } = ghost, s = this.side, sn = Math.sin(p.yaw), c = Math.cos(p.yaw), L = R.light; L.position.set(me.x - sn * (p.d + 1.0) + c * .55 * s, me.y + 2.5, me.z - c * (p.d + 1.0) - sn * .55 * s); L.intensity = p.cold * 20 * (1 + jit(t, 19, 8) * .12);
-    rim.position.set(me.x - sn * p.d * .55 - c * .7 * s, me.y + .35, me.z - c * p.d * .55 + sn * .7 * s); return p.rim * 5;
+    rim.position.set(me.x - sn * p.d * .55 - c * .7 * s, me.y + 1.25, me.z - c * p.d * .55 + sn * .7 * s); return p.rim * 26;
   }
   lens(o) { o.root.visible = true; }
   /** What the final pass needs. Nothing here costs an extra pass. */
