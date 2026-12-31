@@ -162,7 +162,7 @@ export function doorway(B, F) {
   F.box(B, 'dry', 0, .27, -.14, 2, .07, .32, { grain: 'x' }); F.box(B, 'dry', 0, .13, -.02, 2, .24, .04, { grain: 'x', c: .4 });
   F.box(B, 'stone', 0, .07, .28, .95, .14, .42, { grain: 'x', c: .8 });
 }
-function interior(B, cx, cz, nx, nz, t) {
+export function interior(B, cx, cz, nx, nz, t) {
   const F = frame((cx + .5 + nx * .5) * CELL, (cz + .5 + nz * .5) * CELL, -nx, -nz), k = rnd(cx + nx * 2, cz + nz * 3, 12);
   for (const a of [-1, 1]) F.box(B, 'dry', a, 1.4, .03, .1, 2.4, .1, { c: .7 });
   F.box(B, 'dry', 0, 2.1, .03, 2, .09, .08, { grain: 'x', c: .75 }); F.box(B, 'wall', 0, 2.35, .01, 2, .5, .03, { c: .65 }); F.box(B, 'dry', 0, .34, .03, 2, .08, .08, { grain: 'x', c: .7 });

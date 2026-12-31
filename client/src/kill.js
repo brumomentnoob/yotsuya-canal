@@ -22,6 +22,7 @@ export class Kill {
     const t = this.t, F = this.fov, s = this.side, turn = this.y0 + wrap(this.yaw - this.y0) * k(t, [.1, 0], [.46, 1]);
     if (this.kind === 'drown') return this.under(turn, F, s);
     if (this.kind === 'clinic') return this.chair(turn, F, s);
+    if (this.kind === 'blade') return this.cut(turn, F, s);
     if (this.kind === 'oiwa') return {
       yaw: turn, pitch: k(t, [.1, this.p0], [.42, 0], [1.4, .03], [2.08, -.04], [2.5, .5], [3.1, .2]), roll: k(t, [.4, 0], [1.2, .05 * s], [2.08, .12 * s], [2.6, -.3 * s]), y: k(t, [2.08, 1.55], [2.45, .4], [2.75, .02]), back: this.back * k(t, [2.08, 0], [2.7, 1]),
       fov: F + k(t, [.1, 0], [.44, -24], [.62, -14], [1.4, -22], [2.05, -31], [2.22, 26], [3.1, 10]), shake: k(t, [.05, 0], [.14, 1], [.6, .35], [1.9, .3], [2.1, 1], [2.6, .25]),
@@ -48,6 +49,13 @@ export class Kill {
       hair: k(t, [.45, 0], [1.0, .95], [1.6, 1], [2.0, .42], [3.1, .7]), hand: k(t, [.7, 0], [1.05, .9], [1.5, 1], [1.7, 0]), shears: 0, prompt: 0,
       kill: k(t, [.05, 0], [.13, 1], [.5, .25], [1.0, .4], [1.5, 1], [1.8, .1]), glitch: t < .28 || seen ? .3 : 0, trail: k(t, [.1, 0], [.3, .7], [.9, .5], [1.5, .8], [2.0, .45]), drown: k(t, [1.42, 0], [1.6, 1]), slash: 0, still: 0, black: k(t, [1.5, 0], [1.72, .38], [2.9, .5], [3.2, 1]), lamp: t < .42 ? (Math.sin(t * 61) > 0 ? .9 : .15) : 0, rim: k(t, [.2, 0], [.4, 1], [1.5, .8], [1.75, 0]), cold: t > 1.5 ? seen * 1.5 : k(t, [.1, 0], [.3, 1]), dn,
     };
+  }
+  /** A man with something sharp, and all the time in the world. */
+  cut(turn, F, s) {
+    const t = this.t, fall = k(t, [1.42, 0], [1.86, 1.05], [1.98, .96], [2.08, 1]), walk = Math.max(0, t - 2.2);
+    return { yaw: turn, pitch: k(t, [.1, this.p0], [.42, .03], [1.1, .10], [1.42, 0], [2.0, .16]), roll: fall * 1.38 * s, y: k(t, [1.42, 1.55], [1.86, .20]), back: 0, fov: F + k(t, [.1, 0], [.45, -14], [1.08, -20], [1.26, 10], [2.2, -6]), shake: k(t, [.05, 0], [.14, .7], [.5, .12], [1.12, .2], [1.24, 1], [1.8, .5], [2.3, .04]),
+      her: t > .05, d: 0, off: t < 1.5 ? k(t, [.05, 1.7], [.5, 1.36], [1.1, 1.22], [1.3, 1.02]) : Math.min(this.room + .2, 1.05 + walk * 1.5), up: 0, tilt: 0, jaw: 0, mode: t < 1.14 ? 'raise' : t < 2.0 ? 'cut' : 'roam', bare: 1, hair: 0, hand: 0, shears: 0, prompt: 0,
+      kill: k(t, [.05, 0], [.14, .7], [.5, .1], [1.14, .15], [1.26, 1], [1.8, .3], [2.4, .05]), glitch: t > 1.2 && t < 1.36 ? .3 : 0, trail: k(t, [.1, 0], [.25, .5], [.6, .12], [1.2, .75], [2.1, .2]), drown: 0, slash: t > 1.18 && t < 1.56 ? (t - 1.18) / .38 : 0, still: 0, black: k(t, [2.6, 0], [3.2, 1]), lamp: t < .4 ? (Math.sin(t * 57) > 0 ? .9 : .1) : 0, rim: k(t, [.2, 0], [.45, 1.3], [2.4, .9]), cold: k(t, [.05, 0], [.3, 1.2]) };
   }
   /** The clinic: pulled over backwards, along the floor, and when the lights come back you are in the chair. */
   chair(turn, F, s) {

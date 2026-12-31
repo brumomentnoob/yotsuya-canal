@@ -123,3 +123,4 @@ kbd { font: 600 14px/1 var(--mincho); border: 1px solid #d9cfb880; border-radius
 
 /* four chapters, two by two */
 .chap { grid-template-columns: 1fr 1fr; gap: 6px; } @media (max-height: 480px) { .chap { grid-template-columns: repeat(4, 1fr); } }
+.chap button[data-ch='5'] { grid-column: 1 / -1; } @media (max-height: 480px) { .chap { grid-template-columns: repeat(5, 1fr); } .chap button[data-ch='5'] { grid-column: auto; } }

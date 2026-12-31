@@ -11,6 +11,7 @@ import { both } from './say.js';
 import { flood } from './flood.js';
 import { theatre } from './theatre.js';
 import { mountain } from './mountain.js';
+import { lanterns } from './lanterns.js';
 
 export const RULES = {
   walk: 2.5, sprint: 4.3, radius: 0.32, reach: 1.9,
@@ -25,7 +26,7 @@ const r2 = v => Math.round(v * 100) / 100;
 
 export class Sim {
   constructor({ solo = false, seed = (Math.random() * 2 ** 32) >>> 0, chapter = 1, last = null, intro = 0 } = {}) {
-    this.ch = chapter; useChapter(chapter); if (chapter === 3) this.stage = this.freshStage(); if (chapter === 4) this.snow = this.freshSnow(); setTurn(0);
+    this.ch = chapter; useChapter(chapter); if (chapter === 3) this.stage = this.freshStage(); if (chapter === 4) this.snow = this.freshSnow(); if (chapter === 5) this.boat = this.freshBoat(); setTurn(0);
     this.solo = solo; this.rng = seed; this.t = 0; this.phase = 'play';
     this.players = new Map(); this.events = [];
     this.quiet = 0; this.last = {}; // seconds until she may speak again, and what she said last
@@ -105,9 +106,9 @@ export class Sim {
     if (i >= 0) {
       const o = this.ofuda.splice(i, 1)[0];
       this.held++; if (this.ch === 4) this.snow.hand.push(o.i % 4); p.dread = Math.max(0, p.dread - 12);
-      this.emit('pickup', { id: p.id, i: o.i, x: o.x, z: o.z, held: this.held }); if (this.ghost.mode !== 'hunt') this.speak('mind', { id: p.id, wait: 1.4 });
+      this.emit('pickup', { id: p.id, i: o.i, x: o.x, z: o.z, held: this.held }); if (this.ch !== 5 && this.ghost.mode !== 'hunt') this.speak('mind', { id: p.id, wait: 1.4 });
       if (this.ghost.mode === 'dormant') this.ghost.timer = Math.min(this.ghost.timer, 6);
-    } else if ((this.ch === 4 ? this.atGrave(p) : this.ch === 3 ? this.atCandles(p) : this.ch === 2 ? this.atAltar(p) : Math.abs(p.x - GATE_X) < 4 && p.z < GATE_Z + 3) && this.held > 0 && !this.gateOpen) {
+    } else if (this.ch === 5) { this.useBoat(p) || this.tryHide(p); } else if ((this.ch === 4 ? this.atGrave(p) : this.ch === 3 ? this.atCandles(p) : this.ch === 2 ? this.atAltar(p) : Math.abs(p.x - GATE_X) < 4 && p.z < GATE_Z + 3) && this.held > 0 && !this.gateOpen) {
       this.seals += this.held; this.held = 0; if (this.ch === 4) { this.snow.put.push(...this.snow.hand.splice(0)); this.emit('seal', { id: p.id, seals: this.seals }); if (this.seals >= SEALS_NEEDED) this.emit('laid'); return; }
       this.emit('seal', { id: p.id, seals: this.seals });
       if (this.seals >= SEALS_NEEDED) { this.gateOpen = true; this.emit('gate'); this.speak('gate', { wait: 1.2, over: true }); } else this.speak('seal', { wait: 1.5 });
@@ -115,7 +116,7 @@ export class Sim {
   }
   near(p, r) { const m = this.ghost.mode; return m !== 'dormant' && m !== 'banished' && dist(this.ghost, p) < r; }
   burn(p) {
-    if (this.ch === 4) return; if (this.ch === 2) return this.emit('tell', { id: p.id, msg: 'These will not burn by your hand. Only the shrine fire can take them.' });
+    if (this.ch > 3) return; if (this.ch === 2) return this.emit('tell', { id: p.id, msg: 'These will not burn by your hand. Only the shrine fire can take them.' });
     if (this.held < 1) return this.emit('tell', { id: p.id, msg: this.ch === 3 ? both('You carry no candle to hold up to her.', '彼女にかざす蝋燭を、持っていない。') : 'You carry no ofuda to burn.' });
     if (!this.near(p, RULES.wardRange)) return this.emit('tell', { id: p.id, msg: this.ch === 3 ? both('She is not close enough. Do not waste it.', 'まだ遠い。無駄にしないで。') : 'She is not close enough. Do not waste it.' });
     this.held--; this.placeOfuda();
@@ -129,7 +130,7 @@ export class Sim {
   }
   down(p, why) {
     if (p.state !== 'up') return; if (p.hide >= 0) this.leaveHide(p, 'fled');
-    if (this.solo && this.held > 0) { // alone, a carried ofuda burns itself for you
+    if (this.solo && this.held > 0 && this.ch !== 5) { // alone, a carried ofuda burns itself for you
       this.held--; this.snow?.hand.pop(); this.placeOfuda(); p.dread = 45;
       this.emit('selfward', { id: p.id, x: p.x, z: p.z, why }); this.speak('ward', { wait: .5, over: true });
       return this.banish(RULES.wardSeconds - 3);
@@ -157,14 +158,14 @@ export class Sim {
 
   /** She says something fitting. Everyone hears the same words, from where she stands. */
   speak(kind, { id = null, wait = 0, over = false } = {}) {
-    if (this.quiet > 0 && !over) return; let only = -1; if (kind === 'ward0') { kind = 'ward'; only = LINES.findIndex(l => l[0] === 'ward'); } if (this.ch > 1 && kind === 'ward') only = LINES.findIndex(l => l[0] === 'ward'); /* the other one is about paper */ const all = LINES.map((l, i) => i).filter(i => LINES[i][0] === kind), pick = all.length > 1 ? all.filter(i => i !== this.last[kind]) : all, i = only >= 0 ? only : pick[Math.floor(this.rand() * pick.length)];
+    if (this.ch === 5) return; if (this.quiet > 0 && !over) return; let only = -1; if (kind === 'ward0') { kind = 'ward'; only = LINES.findIndex(l => l[0] === 'ward'); } if (this.ch > 1 && kind === 'ward') only = LINES.findIndex(l => l[0] === 'ward'); /* the other one is about paper */ const all = LINES.map((l, i) => i).filter(i => LINES[i][0] === kind), pick = all.length > 1 ? all.filter(i => i !== this.last[kind]) : all, i = only >= 0 ? only : pick[Math.floor(this.rand() * pick.length)];
     this.last[kind] = i; this.quiet = LINES[i][3] + wait + 3.5; this.emit('voice', { i, kind, id, wait, x: this.ghost.x, z: this.ghost.z });
   }
 
   // ---- step ----
   tick(dt) {
     if (this.phase !== 'play') return; this.enter(); if (this.opening(dt)) return;
-    this.t += dt; this.quiet = Math.max(0, this.quiet - dt); if (this.ch === 2) this.tickFlood(dt); if (this.ch === 3) this.tickStage(dt); if (this.ch === 4) this.tickSnow(dt);
+    this.t += dt; this.quiet = Math.max(0, this.quiet - dt); if (this.ch === 2) this.tickFlood(dt); if (this.ch === 3) this.tickStage(dt); if (this.ch === 4) this.tickSnow(dt); if (this.ch === 5) this.tickBoat(dt);
     for (const p of this.players.values()) this.tickPlayer(p, dt);
     this.tickGhost(dt);
     const alive = [...this.players.values()].filter(p => p.state !== 'taken'), up = alive.filter(p => p.state === 'up');
@@ -197,7 +198,7 @@ export class Sim {
     const g = this.ghost, d = dist(p, g), shown = g.mode !== 'dormant' && g.mode !== 'banished' && g.mode !== 'rest' && g.mode !== 'come';
     const sees = shown && d < 19 && lineOfSight(p.x, p.z, g.x, g.z, this.gateOpen);
     p.gaze = sees ? this.facing(p, g) : 0;
-    const looking = p.gaze > .93;
+    if (this.ch === 5) p.gaze = 0; const looking = p.gaze > .93;
     let rate = p.lantern ? -3.2 : .7;
     if (this.up().some(q => q !== p && dist(p, q) < 5)) rate -= 1.4;
     if (sees && d < 7) rate = Math.max(rate, 0) + 3.5;
@@ -233,10 +234,10 @@ export class Sim {
   }
 
   // ---- the onryo ----
-  get anger() { return Math.min(1, (this.seals + this.held) / SEALS_NEEDED) * (this.flood?.sealed ? .4 : 1); }
+  get anger() { if (this.ch === 5) return this.boat.gates.filter(g => g.k >= 1).length / 3; return Math.min(1, (this.seals + this.held) / SEALS_NEEDED) * (this.flood?.sealed ? .4 : 1); }
   calmDown() { const g = this.ghost; g.mode = 'roam'; g.target = null; g.notice = 0; g.calm = 0; g.path = []; g.lonely = 0; }
   hunt(p) {
-    const g = this.ghost; g.mode = 'hunt'; g.target = p.id; g.calm = g.lost = g.repath = 0;
+    if (this.ch === 5) this.hisWords('hunt', 1); const g = this.ghost; g.mode = 'hunt'; g.target = p.id; g.calm = g.lost = g.repath = 0;
     this.emit('hunt', { id: p.id, x: g.x, z: g.z }); this.speak('hunt', { wait: .7, over: true });
   }
   /** Rise somewhere at range [a,b] from p; in sight but behind them if `seen`. */
@@ -255,7 +256,7 @@ export class Sim {
     return true;
   }
   tickGhost(dt) {
-    const g = this.ghost, up = this.up();
+    if (this.ch === 5) return this.tickIemon(dt); const g = this.ghost, up = this.up();
     if (!up.length) return;
     const out = up.filter(p => p.hide < 0), some = out.length ? out : up, anyone = some[Math.floor(this.rand() * some.length)];
     if (g.mode === 'rest') { if ((g.timer -= dt) < 0) g.timer = -1; return; } if (g.mode === 'come') return this.tickCome(dt); if (g.mode === 'bell') return this.tickBell(dt); if (g.mode === 'search') return this.tickSearch(dt, 2.4 + .7 * this.anger);
@@ -324,14 +325,14 @@ export class Sim {
     if (dist(p, g) < .95) this.down(p, 'caught');
   }
   hideEnv() { return this.gateOpen; }
-  pathEnv() { return { water: true, gateOpen: this.gateOpen }; }
+  pathEnv() { return { water: this.ch !== 5, gateOpen: this.gateOpen }; }
   startHunt(p) { this.hunt(p); }
   calmHer() { this.calmDown(); }
   giveUp(p) { this.emit('lostTrail', { id: p.id, hid: 1 }); this.speak('lost', { wait: .8, over: true }); this.calmDown(); this.ghost.path = this.away(p); }
   away(p) {
     let far = null, fd = 0;
     for (let i = 0; i < 12; i++) { const [cx, cz] = walkCells[Math.floor(this.rand() * walkCells.length)], q = centre(cx, cz), d = dist(q, p); if (d > fd) { fd = d; far = q; } }
-    return findPath(this.ghost.x, this.ghost.z, far.x, far.z, { water: true }) || [];
+    return findPath(this.ghost.x, this.ghost.z, far.x, far.z, { water: this.ch !== 5 }) || [];
   }
   stride(dt, speed) {
     const g = this.ghost; let left = speed * dt;
@@ -346,7 +347,7 @@ export class Sim {
   snapshot() {
     const g = this.ghost, hid = g.mode === 'dormant' || g.mode === 'banished' || (g.mode === 'rest' && g.timer < 0);
     return {
-      ch: this.ch, ...this.taleState(), ...(this.ch === 2 ? this.floodState() : this.ch === 3 ? this.stageState() : this.ch === 4 ? this.snowState() : null), t: r2(this.t), ph: this.phase, held: this.held, seals: this.seals, open: this.gateOpen,
+      ch: this.ch, ...this.taleState(), ...(this.ch === 2 ? this.floodState() : this.ch === 3 ? this.stageState() : this.ch === 5 ? this.boatState() : this.ch === 4 ? this.snowState() : null), t: r2(this.t), ph: this.phase, held: this.held, seals: this.seals, open: this.gateOpen,
       of: this.ofuda.map(o => o.i),
       g: hid ? null : { x: r2(g.x), z: r2(g.z), yaw: r2(g.yaw), m: g.mode === 'search' && g.here ? 'listen' : g.mode, tg: g.target },
       p: [...this.players.values()].map(p => ({
@@ -356,5 +357,5 @@ export class Sim {
     };
   }
 }
-Object.assign(Sim.prototype, hiding, flood, theatre, mountain); Object.defineProperty(Sim.prototype, 'HIDES', { get: () => HIDES });
+Object.assign(Sim.prototype, hiding, flood, theatre, mountain, lanterns); Object.defineProperty(Sim.prototype, 'HIDES', { get: () => HIDES });
 tellTales(Sim.prototype);
