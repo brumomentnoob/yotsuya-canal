@@ -16,6 +16,7 @@ import { before, HIDE } from '../../shared/hide.js';
 import { Telling } from './telling.js';
 import { Cutscene } from './cutscene.js';
 import { Sight } from './sight.js';
+import { Lead } from './lead.js';
 import { MiniMap } from './minimap.js';
 import * as PLAN from '../../shared/map.js';
 import { INTRO } from '../../shared/tale.js';
@@ -32,6 +33,8 @@ import { floorY, resolve, tileAt, ofudaPose, SEALS_NEEDED, GATE_X, GATE_Z, DOORS
 const $ = id => document.getElementById(id), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 let mini = null;
+let lead = null; /** What is still lying about that the night cannot end without. */
+const stillNeeded = () => [...ofuda.entries()].map(([id, o]) => ({ id, x: o.position.x, y: o.position.y, z: o.position.z }));
 const COLORS = ['#7f9fd6', '#d67f6e', '#93b87a', '#b896c9'];
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('yc.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('yc.' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const opt = { q: store.get('q', 'auto'), look: store.get('look', 1), vol: store.get('vol', .9), subs: store.get('subs', true), bright: store.get('bright', 1), jumps: store.get('jumps', true), map: store.get('map', true), calm: store.get('calm', matchMedia('(prefers-reduced-motion: reduce)').matches) };
@@ -93,7 +96,7 @@ async function boot() {
   A = await figures; tell(k += .05, 'Raising the houses'); await breathe(); setWorld(chap);
   tell(k += .12, 'She is waking'); await breathe(); ghost = A.makeOnryo(T, quality()); scene.add(ghost.root, ghost.R.light); // her light stays in the scene at zero, because adding or removing a light recompiles every shader
   await sculpt; hands = A.makeHands(T, light); cam.add(hands.root); hands.root.visible = false; legs = A.makeLegs(T); legs.root.visible = false; scene.add(legs.root); spray = makeSpray(scene); lensKit = A.makeLens(ghost); cam.add(lensKit.root); myDrop = makeDrop(); peek = makePeek(scene);
-  post = new Post(renderer); applyQuality(); addEventListener('resize', resize); window.visualViewport?.addEventListener('resize', resize);
+  lead = new Lead(scene, mini, say); post = new Post(renderer); applyQuality(); addEventListener('resize', resize); window.visualViewport?.addEventListener('resize', resize);
   tell(k += .1, 'Waiting for the rain'); await breathe(); const k0 = k, compiled = shaders(q => tell(Math.max(k, k0 + q * .33))); await pictures; await compiled; warmUp(); performance.mark('scene');
   $('load').hidden = true; document.body.classList.remove('boot'); if (mode === 'title') showFigure(); lastT = performance.now(); built = true; renderer.setAnimationLoop(frame); ready(); if (!__STANDALONE__ && import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() => {});
   if (import.meta.env.DEV || location.search.includes('debug')) window.__yc = { tale, cut, start, opt, look: lookAround, get sight() { return sight; }, get input() { return input; }, hands: () => hands, relic: () => relicO, me, fx, scene, cam, lamp, moon, get world() { return world; }, setWorld: pickWorld, ghost, get net() { return net; }, get snap() { return snap; }, get mode() { return mode; }, set: o => { opt.q = o; applyQuality(); }, renderer, frame, frames, post, mates, scares, sound, kills, get cine() { return cine; }, get built() { return built; }, wet: (x, z) => ({ ...waterAt(world, T.noise, x, z) }), get lit() { return lit; }, recover, get myDrop() { return myDrop; }, scareNow: () => { scare = 1.5; } };
@@ -198,7 +201,7 @@ function startPlay(s) {
   if (!built || world.ch !== s.ch) { begun = s; $('veil').hidden = false; return raise(s.ch); } gather(!net.solo); if (lit.n !== crowd) { lightJob++; setLights(tier(), crowd); } emergeT = 0; burstAt = null; tollT = 99;
   const p = s.p.find(q => q.id === net.id); Object.assign(me, { x: p.x, z: p.z, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, stamina: 1, winded: false, lantern: true, dread: 0, state: 'up', fall: 0, speed: 0 });
   for (const id of [...mates.keys()]) dropMate(id); for (const id of [...ofuda.keys()]) { scene.remove(ofuda.get(id)); ofuda.delete(id); }
-  her = null; $('her').classList.remove('on'); buf = []; snap = null; scare = 0; beto = null; fx.dread = fx.flash = fx.trail = 0; fx.eye = 0; world.gate.children.forEach(g => { g.rotation.y = 0; }); world.doors.forEach(d => { d.open = d.want = 0; }); ghost.root.visible = false; endT = 0; marks = []; $('marks').textContent = '';
+  her = null; $('her').classList.remove('on'); lead?.reset(); buf = []; snap = null; scare = 0; beto = null; fx.dread = fx.flash = fx.trail = 0; fx.eye = 0; world.gate.children.forEach(g => { g.rotation.y = 0; }); world.doors.forEach(d => { d.open = d.want = 0; }); ghost.root.visible = false; endT = 0; marks = []; $('marks').textContent = '';
   scares.reset(); me.hide = -1; forgetDeaths(); hands.root.visible = true; places = relicPlaces(); relicI = -1; dropRelic(); outT = 9; me.do = null; me.aid = 0; world.lamps.forEach(HOME_LAMP); world.doors.forEach(d => { d.v = 0; d.slow = false; }); tale.begin(world.ch || 1, s.in); onSnap(s); mode = 'play'; { const p = s.p.find(q => q.id === net.id); Object.assign(start, { x: me.x, z: me.z, g: floorY(me.x, me.z), slot: p?.s || 0 }); if (tale.on) cut.begin(world.ch || 1, start, tale.left); } show(null); $('hud').hidden = false; document.body.classList.add('play'); touchUI(input.touch); input.setActive(true); sound.start(); sound.bell(.5); store.set('name', $('name').value);
   opener = () => say(s.ch === 2 ? 'Four heirlooms lie on red stands inside the manor. Burn them in the shrine fire, over the water to the north.' : 'Five ofuda are pasted somewhere in these alleys. Bring them to the torii in the north.', 8);
   if (!tale.on) opener();
@@ -432,6 +435,7 @@ setInterval(() => { if (net && !net.solo && built && (mode === 'play' || mode ==
 function frame(now) {
   if (!built) { lastT = now; return; }
   const real = Math.max(.001, (now - lastT) / 1000 || .016), raw = Math.min(.1, real); lastT = now; step(raw, now, real); lookAround(); post.render(scene, cam, fx, raw); if (mode === 'play' && !cine) watchSpeed(raw);
+  lead?.update(raw, mode === 'play' && !tale.on && !cine ? stillNeeded() : null, cam.position);
   if (mode === 'play' && !tale.on) mini.draw(raw, world.ch || 1, { x: me.x, z: me.z, yaw: me.state === 'taken' ? cam.rotation.y : me.yaw }, [...mates.values()].filter(m => m.st !== 'taken').map(m => ({ x: m.x, z: m.z, st: m.st, color: COLORS[m.slot % 4] })));
 }
 const staged = () => mode === 'title' || (!cut.on && tale.shot === 0);
