@@ -1,11 +1,12 @@
 // Two sessions with one face: LocalSession runs the rules in this tab, RemoteSession asks the server.
-import { Sim } from '../../shared/sim.js';
+import { makeSim } from '../../shared/games.js';
+import { chapter } from './chapter.js';
 import { INTRO } from '../../shared/tale.js';
 
 const laid = {}; // where things lay last time, so they are somewhere else this time
 export class LocalSession {
   constructor(name) { this.id = 'me'; this.solo = true; this.name = name; this.acc = 0; }
-  begin(h) { this.h = h; const k = 'sg.laid'; let last = laid[k]; try { last ||= JSON.parse(localStorage.getItem(k)); } catch { /* private mode */ } this.sim = new Sim({ solo: true, intro: INTRO, last }); laid[k] = this.sim.laid; try { localStorage.setItem(k, JSON.stringify(this.sim.laid)); } catch { /* private mode */ } this.sim.addPlayer('me', this.name, 0); h.begin(this.sim.snapshot()); }
+  begin(h) { this.h = h; const k = 'sg.laid' + (chapter === 2 ? 2 : ''); let last = laid[k]; try { last ||= JSON.parse(localStorage.getItem(k)); } catch { /* private mode */ } this.sim = makeSim({ chapter, solo: true, intro: INTRO, last }); laid[k] = this.sim.laid; try { localStorage.setItem(k, JSON.stringify(this.sim.laid)); } catch { /* private mode */ } this.sim.addPlayer('me', this.name, 0); h.begin(this.sim.snapshot()); }
   send(m) { this.sim?.input('me', m); }
   act(type, arg) { this.sim?.act('me', type, arg); this.flush(); }
   flush() { for (const e of this.sim.drain()) this.h.event(e); }
@@ -30,8 +31,8 @@ export class RemoteSession {
   }
   ask(ev, m) { return new Promise(r => { this.s.timeout(5000).emit(ev, m, (e, a) => r(e ? { ok: false, error: 'The server did not answer.' } : a)); }); }
   async enter(ev, m) { const r = await this.ask(ev, m); if (r.ok) { this.code = r.code; this.id = r.id; this.name = m.name; } return r; }
-  quick() { return this.enter('quick', { name: '' }); }
-  create(name) { return this.enter('create', { name }); }
+  quick() { return this.enter('quick', { name: '', chapter }); }
+  create(name) { return this.enter('create', { name, chapter }); }
   join(code, name) { return this.enter('join', { code, name }); }
   start() { this.s.emit('start', {}); }
   /** Position goes out on its own clock, 16 times a second, whatever the screen is doing; four times a second while nothing changes. */
