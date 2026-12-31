@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ranking } from './ranking.js';
 import { makeTextures, signAtlas, beamTex } from './textures.js';
 import { makeMaterials, U } from './materials.js';
 import { buildWorld, makeTaxi } from './world.js';
@@ -188,7 +189,7 @@ function storyBeat(e) {
 }
 tale.onEnd = handOff;
 const handlers = {
-  begin(s) { if (!net) return; if (built) return startPlay(s); begun = s; wish = s.ch; $('veil').hidden = false; }, snap(s) { if (!net) return; /* still in the air when you left */ if (built) onSnap(s); else if (begun) begun = s; }, event(e) { if (built && net) onEvent(e); }, lobby(l) { drawLobby(l); },
+  begin(s) { if (!net) return; rank.begin(net, s); if (built) return startPlay(s); begun = s; wish = s.ch; $('veil').hidden = false; }, snap(s) { if (!net) return; /* still in the air when you left */ if (built) onSnap(s); else if (begun) begun = s; }, event(e) { rank.event(net, e); if (built && net) onEvent(e); }, lobby(l) { drawLobby(l); },
   gone(id) { dropMate(id); }, idle() { toTitle(); note('You stood still for a while, so the others went on without you.'); }, link(ok, r) { if (ok) { say('Connection restored.'); if (r.playing) startPlay(r.playing); else if (mode === 'play' || mode === 'end') toRoom(); } else if (r) { toTitle(); note(r.error || 'The room is gone.', true); } else say('Connection lost. Trying again.', 8); },
 };
 function startPlay(s) {
@@ -343,7 +344,8 @@ const watched = () => { const l = [...mates.values()].filter(m => m.st !== 'take
 
 // ---------- screens ----------
 let back = 'title';
-function show(id) { for (const s of $('menu').children) s.hidden = s.id !== id; $('menu').hidden = !id; if (id && !['rules', 'settings'].includes(id)) back = id; }
+const rank = ranking(show, () => back);
+function show(id) { for (const s of $('menu').children) s.hidden = s.id !== id; $('menu').hidden = !id; if (id && !['rules', 'settings', 'fastest'].includes(id)) back = id; }
 function note(t, bad) { $('note').textContent = t; $('note').classList.toggle('bad', !!bad); }
 function say(t, s = 3.6) { const e = $('say'); if (!t) return; e.textContent = t; e.classList.add('on'); sayT = s; }
 function showFigure() { if (!ghost) return; me.yaw = .06; ghost.root.visible = true; }
