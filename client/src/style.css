@@ -120,3 +120,6 @@ kbd { font: 600 14px/1 var(--mincho); border: 1px solid #d9cfb880; border-radius
 /* what has been carried home, one chapter at a time */
 .shelf { grid-column: 1 / -1; margin: 0; font-size: 13px; color: #d9b26a; } @media (max-height: 480px) { .shelf { display: none; } }
 #next:not([hidden]) ~ #again { background: none; color: inherit; font-weight: 400; border: 1px solid #ffffff40; }
+
+/* four chapters, two by two */
+.chap { grid-template-columns: 1fr 1fr; gap: 6px; } @media (max-height: 480px) { .chap { grid-template-columns: repeat(4, 1fr); } }
