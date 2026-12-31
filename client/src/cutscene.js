@@ -23,8 +23,8 @@ export class Cutscene {
   /** Something of every material the opening adds, hidden in the scene for the compiler to find. */
   ready(scene) { if (this.kept) return; this.kept = new THREE.Group(); this.kept.visible = false; for (const m of samples(this.o.M)) { m.frustumCulled = false; this.kept.add(m); } scene.add(this.kept); }
   /** from: where this player will stand when it is over. left: how much of it there is still to see. */
-  begin(ch, from, left) {
-    this.stop(); this.skipped = false; const make = REELS[ch]; if (!make || !(left > LATE)) return false; const { o } = this;
+  begin(ch, from, left, reel) {
+    this.stop(); this.skipped = false; const make = reel || REELS[ch]; if (!make || !(left > LATE)) return false; const { o } = this;
     this.root = new THREE.Group(); this.root.name = 'opening'; this.lamps = []; this.loops = []; this.buses = []; this.said = []; this.from = { ...from }; this.t = INTRO - left; this.heard = this.t; this.on = true; this.walk = 0;
     this.kit = { root: this.root, M: o.M, T: o.T, world: o.world(), stage: o.stage(), from: this.from, low: o.low(), sfx: this, lamp: l => { const e = { f: 1, own: true, ...l }; this.lamps.push(e); o.world().lamps.push(e); return e; } };
     this.reel = make(this.kit); o.stage().add(this.root); this.root.updateMatrixWorld(true); this.pose(0); return true;

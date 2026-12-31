@@ -59,8 +59,10 @@ export class Sound {
       for (let i = 0; i < 15; i++) { this.noise(b, t + .62 + i * .062 + R() * .02, .03, .4, { f: 480 + R() * 200, Q: 5 }); this.tone(b, 88 + R() * 14, t + .62 + i * .062, .03, .22, { type: 'sawtooth' }); } // the creak in her throat
       swell(t + 1.72, .36, 420, 1900, .1); this.noise(b, t + 2.42, .7, .95, { f: 1300, to: 260, Q: .4, atk: .01 }); this.tone(b, 96, t + 2.42, .5, .9, { to: 30 }); for (let i = 0; i < 22; i++) this.tone(b, 180 + R() * 420, t + 2.52 + R() * .75, .07, .2, { to: 520 + R() * 700, atk: .01 }); this.noise(b, t + 2.92, .3, .6, { type: 'highpass', f: 3000, atk: .02 });
     } else {
+      const y = t; { const t = y - (kind === 'blade' ? .42 : 0);
       this.tone(b, 3900, t + 1.38, .3, .1); this.noise(b, t + 1.5, .2, .55, { f: 4200, to: 9000, Q: 3, atk: .1 }); for (const f of [3120, 4710, 6280, 7900]) this.tone(b, f, t + 1.64, .9, .11, { to: f * .985 }); this.noise(b, t + 1.64, .04, .9, { type: 'highpass', f: 5000 });
       this.tone(b, 84, t + 2.1, .4, .95, { to: 30 }); this.noise(b, t + 2.1, .3, .6, { f: 700, to: 240, Q: .5 }); this.noise(b, t + 2.12, .5, .22, { f: 3200, Q: .5 }); [2.42, 2.78, 3.14, 3.5, 3.86].forEach((d, i) => { const g = .42 * Math.pow(.62, i); this.tone(b, 1800, t + d, .03, g, { to: 1250 }); this.tone(b, 400, t + d, .05, g, { to: 260 }); this.noise(b, t + d, .012, g, { f: 4200 }); }); // her heels, leaving
+      }
     }
     this.tone(b, 523, t + 2.5, 1.7, .05, { atk: .1 }); this.tone(b, 1046, t + 2.5, 1.7, .022, { atk: .1 }); const ring = c.createGain(); ring.gain.value = this.vol; ring.connect(this.comp); this.ring = ring; for (const f of [5900, 5932]) this.tone(ring, f, t + 2.9, 2.6, .022, { atk: .5 }); // the line goes flat; your ears ring
     const m = this.muffle.frequency; m.cancelScheduledValues(t); m.setValueAtTime(20000, t); m.setValueAtTime(20000, t + 2.4); m.exponentialRampToValueAtTime(kind === 'oiwa' ? 420 : 900, t + 2.75); m.setValueAtTime(kind === 'oiwa' ? 420 : 900, t + 4); m.exponentialRampToValueAtTime(20000, t + 5.6);

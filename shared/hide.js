@@ -4,7 +4,7 @@ export const HIDE = { reach: 1.45, air: 7.5, refill: 4.5, gasp: 1.6, listen: 5, 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), r2 = v => Math.round(v * 100) / 100;
 /** The floor in front of a hiding place, d metres from its middle. */
 export const before = (h, d = .82) => ({ x: h.x + h.dx * d, z: h.z + h.dz * d });
-const DEAF = new Set(['dormant', 'banished', 'feast', 'candy', 'confused', 'ask', 'bell', 'trapped', 'glass', 'rest']); // she is not here, or has other things on her mind
+const DEAF = new Set(['dormant', 'banished', 'feast', 'candy', 'confused', 'ask', 'bell', 'trapped', 'glass', 'rest', 'held', 'lead']); // she is not here, or has other things on her mind
 const AFTER = new Set(['hunt', 'approach', 'stalk']);
 
 /** Mixed into Sim. The host provides HIDES, hideEnv(), giveUp(p), startHunt(p) and calmHer(). */

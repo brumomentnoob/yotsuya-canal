@@ -22,6 +22,7 @@ export class Kill {
     const t = this.t, F = this.fov, s = this.side, turn = this.y0 + wrap(this.yaw - this.y0) * k(t, [.1, 0], [.46, 1]);
     if (this.kind === 'drown') return this.under(turn, F, s);
     if (this.kind === 'clinic') return this.chair(turn, F, s);
+    if (this.kind === 'blade') return this.cut(turn, F, s);
     if (this.kind === 'oiwa') return {
       yaw: turn, pitch: k(t, [.1, this.p0], [.42, 0], [1.4, .03], [2.08, -.04], [2.5, .5], [3.1, .2]), roll: k(t, [.4, 0], [1.2, .05 * s], [2.08, .12 * s], [2.6, -.3 * s]), y: k(t, [2.08, 1.55], [2.45, .4], [2.75, .02]), back: this.back * k(t, [2.08, 0], [2.7, 1]),
       fov: F + k(t, [.1, 0], [.44, -24], [.62, -14], [1.4, -22], [2.05, -31], [2.22, 26], [3.1, 10]), shake: k(t, [.05, 0], [.14, 1], [.6, .35], [1.9, .3], [2.1, 1], [2.6, .25]),
@@ -49,12 +50,19 @@ export class Kill {
       kill: k(t, [.05, 0], [.13, 1], [.5, .25], [1.0, .4], [1.5, 1], [1.8, .1]), glitch: t < .28 || seen ? .3 : 0, trail: k(t, [.1, 0], [.3, .7], [.9, .5], [1.5, .8], [2.0, .45]), drown: k(t, [1.42, 0], [1.6, 1]), slash: 0, still: 0, black: k(t, [1.5, 0], [1.72, .38], [2.9, .5], [3.2, 1]), lamp: t < .42 ? (Math.sin(t * 61) > 0 ? .9 : .15) : 0, rim: k(t, [.2, 0], [.4, 1], [1.5, .8], [1.75, 0]), cold: t > 1.5 ? seen * 1.5 : k(t, [.1, 0], [.3, 1]), dn,
     };
   }
+  /** A man with something sharp, and all the time in the world. */
+  cut(turn, F, s) {
+    const t = this.t, fall = k(t, [1.42, 0], [1.86, 1.05], [1.98, .96], [2.08, 1]), walk = Math.max(0, t - 2.2);
+    return { yaw: turn, pitch: k(t, [.1, this.p0], [.42, .03], [1.1, .10], [1.42, 0], [2.0, .16]), roll: fall * 1.38 * s, y: k(t, [1.42, 1.55], [1.86, .20]), back: 0, fov: F + k(t, [.1, 0], [.45, -14], [1.08, -20], [1.26, 10], [2.2, -6]), shake: k(t, [.05, 0], [.14, .7], [.5, .12], [1.12, .2], [1.24, 1], [1.8, .5], [2.3, .04]),
+      her: t > .05, d: 0, off: t < 1.5 ? k(t, [.05, 1.7], [.5, 1.36], [1.1, 1.22], [1.3, 1.02]) : Math.min(this.room + .2, 1.05 + walk * 1.5), up: 0, tilt: 0, jaw: 0, mode: t < 1.14 ? 'raise' : t < 2.0 ? 'cut' : 'roam', bare: 1, hair: 0, hand: 0, shears: 0, prompt: 0,
+      kill: k(t, [.05, 0], [.14, .7], [.5, .1], [1.14, .15], [1.26, 1], [1.8, .3], [2.4, .05]), glitch: t > 1.2 && t < 1.36 ? .3 : 0, trail: k(t, [.1, 0], [.25, .5], [.6, .12], [1.2, .75], [2.1, .2]), drown: 0, slash: t > 1.18 && t < 1.56 ? (t - 1.18) / .38 : 0, still: 0, black: k(t, [2.6, 0], [3.2, 1]), lamp: t < .4 ? (Math.sin(t * 57) > 0 ? .9 : .1) : 0, rim: k(t, [.2, 0], [.45, 1.3], [2.4, .9]), cold: k(t, [.05, 0], [.3, 1.2]) };
+  }
   /** The clinic: pulled over backwards, along the floor, and when the lights come back you are in the chair. */
   chair(turn, F, s) {
     const t = this.t, sat = t >= 1.16, blink = (t > 1.04 && t < 1.2) ? 1 : 0, lamp = sat ? (t < 1.34 ? +(Math.sin(t * 90) > .2) : .82 + .18 * Math.sin(t * 47) * Math.sin(t * 13)) : 0;
     if (!sat) return { yaw: turn, pitch: k(t, [.05, this.p0], [.22, .1], [.42, .55], [.7, .16], [1.1, .3]), roll: k(t, [.2, 0], [.45, .22 * s], [.8, -.12 * s], [1.1, .1 * s]), y: k(t, [.14, 1.55], [.46, .42]), back: this.back * k(t, [.3, 0], [1.1, 1]), fov: F + k(t, [.06, 0], [.4, 20], [1.1, 8]), shake: k(t, [.03, 0], [.1, .8], [.45, 1], [1.1, .7]),
       her: t > .05, d: 0, off: k(t, [.05, .95], [.4, .8], [1.1, 1.0]), up: 0, tilt: 0, jaw: 0, mode: 'hunt', bare: 1, hair: 0, hand: 0, shears: 0, prompt: this.ev.why === 'caught' && t < .9 ? 1 : 0, kill: k(t, [.05, 0], [.14, .8], [.6, .5], [1.1, .9]), glitch: .1, trail: .5, drown: 0, slash: 0, still: 0, black: blink, lamp: t < .4 ? .6 : 0, rim: .8, cold: .8, slide: k(t, [.4, 0], [1.1, 1]) };
-    return { seat: true, yaw: this.seat.yaw, pitch: k(t, [1.2, .86], [1.42, .74], [1.85, .16], [2.6, .06]), roll: k(t, [1.2, -.12 * s], [2.2, .06 * s]), y: this.seat.y, back: 0, fov: F + k(t, [1.2, -6], [2.0, -20], [2.6, -30]), shake: .1, her: t > 1.42, d: k(t, [1.42, .95], [2.1, .56], [2.6, .46]), up: k(t, [1.42, .12], [2.2, .02]), tilt: .22 * s, jaw: 0, mode: 'hunt', bare: 1, hair: 0, hand: 0, shears: k(t, [1.6, 0], [2.02, .5], [2.36, .5], [2.52, 1]), prompt: 0,
+    return { seat: true, yaw: this.seat.yaw, pitch: k(t, [1.2, .75], [1.7, .62], [2.5, .5]), roll: k(t, [1.2, -.12 * s], [2.2, .06 * s]), y: this.seat.y, back: 0, fov: F + k(t, [1.2, -6], [2.0, -20], [2.6, -30]), shake: .1, her: t > 1.42, d: k(t, [1.42, .95], [2.1, .56], [2.6, .46]), up: k(t, [1.42, .12], [2.2, .02]), tilt: .22 * s, jaw: 0, mode: 'hunt', bare: 1, hair: 0, hand: 0, shears: k(t, [1.6, 0], [2.02, .5], [2.36, .5], [2.52, 1]), prompt: 0,
       kill: k(t, [1.2, .8], [1.4, .05], [2.3, .1], [2.46, 1]), glitch: 0, trail: .15, drown: 0, slash: t > 2.3 && t < 2.6 ? (t - 2.3) / .34 : 0, still: k(t, [2.5, 0], [2.56, 1]), black: Math.max(blink, k(t, [3.12, 0], [3.2, 1])), lamp: 0, rim: 0, cold: 1.25 * lamp, bulb: lamp };
   }
   /** Camera and her feet. Call before she is animated. */
@@ -67,6 +75,7 @@ export class Kill {
   pin(ghost, rim) {
     const { p, cam, t } = this, { R, root } = ghost, s = this.side; cam.getWorldDirection(V); R3.set(1, 0, 0).transformDirection(cam.matrixWorld); U3.set(0, 1, 0).transformDirection(cam.matrixWorld);
     if (p.her && !p.off) { R.head.rotation.z += p.tilt; root.updateMatrixWorld(true); R.head.getWorldPosition(H); root.position.sub(H).add(cam.position).addScaledVector(V, p.d).addScaledVector(U3, p.up + .008); root.updateMatrixWorld(true); }
+    if (R.hair.userData.under) R.hair.userData.under.value = p.drown; // hair goes everywhere, slowly, under water
     if (R.hair.userData.jaw) R.hair.userData.jaw.value = Math.max(0, p.jaw);
     const L = R.light; L.position.copy(cam.position).addScaledVector(R3, .16 * s).addScaledVector(U3, .16).addScaledVector(V, p.off ? .5 : .02); L.intensity = p.cold * (p.off ? 2.2 : .5 + p.d * .9) * (1 + jit(t, 19, 8) * .14); // cold, from beside your own head
     rim.position.copy(cam.position).addScaledVector(V, p.off ? p.off * .8 : p.d * .95).addScaledVector(R3, -.34 * s).addScaledVector(U3, .06); return p.rim; // and one warm edge

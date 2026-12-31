@@ -146,3 +146,4 @@ body:has(#ask:not([hidden])) #touch, body:has(#ask:not([hidden])) #her, body:has
 /* four chapters, two by two */
 .chap { grid-template-columns: 1fr 1fr; gap: 6px; } @media (max-height: 480px) { .chap { grid-template-columns: repeat(4, 1fr); } }
 #answers { flex-wrap: wrap; } #answers [hidden] { display: none; } #answers .name { flex-basis: 100%; grid-column: 1 / -1; background: #e9dfc8; color: #17130d; font-weight: 700; } #answers .name kbd { color: inherit; border-color: #17130d66; }
+.chap button[data-ch='5'] { grid-column: 1 / -1; } @media (max-height: 480px) { .chap { grid-template-columns: repeat(5, 1fr); } .chap button[data-ch='5'] { grid-column: auto; } }

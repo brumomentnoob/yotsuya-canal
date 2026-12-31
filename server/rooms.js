@@ -8,7 +8,7 @@ const clean = s => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slic
 
 const STRANGERS = ['Clerk', 'Nurse', 'Porter', 'Student teacher'], IDLE = 75; // seconds a stranger may stand still
 
-const which = n => n > 1 && n < 5 ? n | 0 : 1;
+const which = n => n > 1 && n < 6 ? n | 0 : 1;
 
 export function attachRooms(io) {
   const rooms = new Map();

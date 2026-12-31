@@ -7,6 +7,7 @@ import { chooseHides } from './spots.js';
 import { CLINIC } from './clinic.js';
 import { STORE } from './store.js';
 import { HOME } from './home.js';
+import { WARD } from './ward.js';
 export const CELL = 2;
 const TOWN = [
   '########################',
@@ -124,16 +125,26 @@ const house = { ...HOME,
     c.COLLIDERS = [...c.SPOTS, ...c.HIDES, ...c.ISLES, c.DESK];
   },
 };
+const hospital = { ...WARD,
+  fill(c) {
+    c.MIRRORS = WARD.MIRRORS.map(([cx, cz, dx, dz]) => ({ x: (cx + .5 + dx * .5) * CELL, z: (cz + .5 + dz * .5) * CELL, dx, dz })); c.ISLES = WARD.ISLES.map(([x, z]) => ({ x, z, r: .6, d: 2.2 })); c.TUBES = WARD.LAMPS.map(([cx, cz, along]) => ({ ...centre(cx, cz), along: !!along })); c.POLES = []; c.MACHINES = []; const glass = c.MIRRORS.map(m => ({ x: m.x - m.dx * .5, z: m.z - m.dz * .5, d: 1.7 })), solid = [c.DESK, ...c.ISLES, { ...EXIT, d: 4 }], in_ = cz => cz > 5 && cz < 24 && !(cz > 12 && cz < 17);
+    c.SPOTS = chooseSpots([...solid, ...glass], 20, (t, cx, cz) => t === 'r' && !(cx > 7 && cx < 16 && cz > 12 && cz < 17), () => true, 4);
+    c.HIDES = chooseHides({ cells: walkCells, centre, ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && !(pass === 1 && tile(cx, cz) !== 'h') && !(cx > 7 && cx < 16 && cz > 12 && cz < 17) && (pass === 0 || in_(cz)), wall: (cx, cz) => tile(cx, cz) === '#', kind: () => 'locker', gap: 6, max: 14,
+      avoid: [...c.SPOTS.map(p => ({ ...p, d: 1.5 })), ...glass.map(p => ({ ...p, d: 1.9 })), ...c.ISLES.map(p => ({ ...p, d: 1.7 })), ...DOORS.map(d => ({ ...d, d: 1.75 }))] });
+    chooseSpots([...solid, ...glass], 48, (t, cx, cz) => 'rh'.includes(t) && !(cx > 7 && cx < 16 && cz > 12 && cz < 17) && cz > 4, (cx, cz) => far([...c.HIDES, ...glass], centre(cx, cz), 1.6), 2.6, c.SPOTS);
+    c.COLLIDERS = [...c.SPOTS, ...c.HIDES, ...c.ISLES, c.DESK];
+  },
+};
 export let TUBES;
 const ready = {};
 /** Make chapter n the current map. Cheap after the first time. */
 export function useChapter(n) {
-  n = n > 1 && n < 5 ? n | 0 : 1; if (n === chapter) return; chapter = n; let c = ready[n];
+  n = n > 1 && n < 6 ? n | 0 : 1; if (n === chapter) return; chapter = n; let c = ready[n];
   if (!c) {
-    c = ready[n] = { ...(n === 4 ? house : n === 3 ? mall : n === 2 ? clinic : town) }; ({ MAP, START, PHONE, TAXI, EXIT, EXAM } = c); W = c.W = MAP[0].length; H = c.H = MAP.length; DOORS = c.DOORS = []; walkCells = c.walkCells = [];
+    c = ready[n] = { ...(n === 5 ? hospital : n === 4 ? house : n === 3 ? mall : n === 2 ? clinic : town) }; ({ MAP, START, PHONE, TAXI, EXIT, EXAM } = c); W = c.W = MAP[0].length; H = c.H = MAP.length; DOORS = c.DOORS = []; walkCells = c.walkCells = [];
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       if (canStand(tile(cx, cz))) walkCells.push([cx, cz]);
-      if (tile(cx, cz) === 'd' || tile(cx, cz) === 'D') { const [dx, dz] = DIRS.find(([a, b]) => n > 1 ? canStand(tile(cx + a, cz + b)) : tile(cx + a, cz + b) === '.'), o = n > 1 ? 0 : .5; DOORS.push({ main: tile(cx, cz) === 'D', cx, cz, dx, dz, x: (cx + .5 + dx * o) * CELL, z: (cz + .5 + dz * o) * CELL }); }
+      if (tile(cx, cz) === 'd' || tile(cx, cz) === 'D') { const [dx, dz] = n === 5 && tile(cx, cz) === 'D' ? [0, 1] : DIRS.find(([a, b]) => n > 1 ? canStand(tile(cx + a, cz + b)) : tile(cx + a, cz + b) === '.'), o = n > 1 ? 0 : .5; DOORS.push({ main: tile(cx, cz) === 'D', cx, cz, dx, dz, x: (cx + .5 + dx * o) * CELL, z: (cz + .5 + dz * o) * CELL }); }
     }
     c.fill(c); c.CAR = [-1.6, -.5, .6, 1.6].map(d => ({ x: TAXI.x + d, z: TAXI.z, r: .92 }));
   }

@@ -9,7 +9,7 @@ export const WORDS = {
     yours: 'Your time', wouldBe: n => `Good enough for number ${n}.`, saved: n => `On the board at number ${n}.`, record: 'Your best yet.', still: t => `Your best is still ${t}.`, keep: 'Sign in with Google to put it on the board, or just play on.', putting: 'Writing it down', notKept: 'This time could not be recorded.', see: 'See the fastest times', back: 'Back', all: 'All games', privacy: 'Privacy', best: 'Your best',
   },
   ja: {
-    title: '最速ランキング', other: 'English', solo: 'ひとり', team: 'みんなで', ch: n => `第${'一二三四'[n - 1]}章`, rank: '順位', name: '名前', time: 'タイム', date: '日付', of: n => `${n}人`, you: 'あなた',
+    title: '最速ランキング', other: 'English', solo: 'ひとり', team: 'みんなで', ch: n => `第${'一二三四五'[n - 1]}章`, rank: '順位', name: '名前', time: 'タイム', date: '日付', of: n => `${n}人`, you: 'あなた',
     empty: 'まだ誰も脱出していません。最初のひとりになりましょう。', loading: '記録を調べています', asleep: '記録係を起こしています。1分ほどかかることがあります。', dead: '今は記録を読み込めません。', retry: 'もう一度',
     signin: 'Googleでログイン', why: 'ログインすると、タイムがランキングに載ります。登録しなくても遊べます。', soon: 'ログインはまだ準備中です。', inapp: 'このアプリの中ではGoogleにログインできません。SafariかChromeで開いてください。',
     hello: 'ログイン中：', change: '名前を変える', save: '保存', cancel: 'やめる', out: 'ログアウト', del: 'アカウントを削除', sure: 'アカウントとすべてのタイムを削除しますか？元には戻せません。', yes: 'すべて削除する', gone: 'アカウントとタイムを削除しました。',
