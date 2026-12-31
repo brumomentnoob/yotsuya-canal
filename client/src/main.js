@@ -79,7 +79,7 @@ async function boot() {
   mini = new MiniMap(PLAN, { marks: () => [{ ...PLAN.SHRINE, k: 'torii' }, { ...PLAN.STONE, k: 'god' }, { ...PLAN.EXIT, k: 'exit' }] }); mini.show(opt.map);
   input = new Input(canvas, { use: () => me.state === 'taken' ? spect++ : net?.act('use'), flare: () => throwIt('flare'), stone: () => throwIt('stone'), crouch: toggleCrouch, lamp: toggleLamp, ping: k => net?.act('ping', k), pause: () => mode === 'play' && pause(), talk, mode: touchUI });
   input.sens = opt.look; sound.vol = opt.vol; ui(); touchUI(input.touch); $('entry').hidden = false; mode = 'title'; tell(.03, 'Lighting the lantern'); findServer(); performance.mark('menu'); await breathe();
-  const figures = import('./figures.js'), light = ['mobile', 'low'].includes(quality()), sculpt = figures.then(A => A.loadHands([light ? '2/1' : '1/1', '0/1', '3/1.3'])); let k = .05; T = makeTextures(['high', 'medium'].includes(quality()) ? 512 : 256); const pictures = T.need(1, d => tell(k += d * .35)); M = makeMaterials(T); U.uNoise.value = T.noise;
+  const figures = import('./figures.js'), light = ['mobile', 'low'].includes(quality()), sculpt = figures.then(A => A.loadHands([light ? '2/1' : '1/1', '0/1'])); let k = .05; T = makeTextures(['high', 'medium'].includes(quality()) ? 512 : 256); const pictures = T.need(1, d => tell(k += d * .35)); M = makeMaterials(T); U.uNoise.value = T.noise;
   scene = new THREE.Scene(); scene.fog = new THREE.FogExp2(FOG, .041); scene.matrixWorldAutoUpdate = true;
   cam = new THREE.PerspectiveCamera(72, 1, .06, 60); cam.rotation.order = 'YXZ'; scene.add(cam);
   await breathe();
@@ -90,7 +90,7 @@ async function boot() {
   lamp = new THREE.PointLight(0xffb271, 0, 24, 1.35); lamp.castShadow = true; lamp.shadow.camera.near = .09; lamp.shadow.camera.far = 11; lamp.shadow.bias = -.004; lamp.shadow.normalBias = .03; lamp.shadow.radius = 3; scene.add(lamp);
   for (let i = 0; i < 5; i++) { const p = new THREE.PointLight(0xff9446, 0, 11, 1.8); pool.push(p); scene.add(p); }
   A = await figures; tell(k += .05, 'Losing the path'); await breathe(); setWorld();
-  tell(k += .12, 'One of the trees is not a tree'); await breathe(); await sculpt; ghost = A.makeKiller(T); scene.add(ghost.root, ghost.R.light); // his light stays in the scene at zero, because adding or removing a light recompiles every shader
+  tell(k += .12, 'One of the trees is not a tree'); await breathe(); await sculpt; ghost = A.makeKiller(T, quality()); scene.add(ghost.root, ghost.R.light); // his light stays in the scene at zero, because adding or removing a light recompiles every shader
   await sculpt; hands = A.makeHands(T, light); cam.add(hands.root); hands.root.visible = false; legs = A.makeLegs(T); legs.root.visible = false; scene.add(legs.root); spray = makeSpray(scene); lensKit = { root: new THREE.Group() }; flareKit(); myDrop = makeDrop(); peek = makePeek(scene);
   post = new Post(renderer); applyQuality(); addEventListener('resize', resize); window.visualViewport?.addEventListener('resize', resize);
   tell(k += .1, 'Letting the birds out'); await breathe(); const k0 = k, compiled = shaders(q => tell(Math.max(k, k0 + q * .33))); await pictures; await compiled; warmUp(); performance.mark('scene');
@@ -121,7 +121,7 @@ function gather(on) { const n = on ? 1 : 0; if (n === crowd) return Promise.reso
 const friend = slot => { const a = A.avatarOf(T, slot); a.drop ||= makeDrop(); return a; };
 function applyQuality() {
   if (!post) return; lightJob++; const q = tier(), hi = !!q.vol; post.configure(q); mist.set(q.mist); parts.scale(q.parts); U.uFine.value = hi ? 1 : 0; setLights(q, crowd);
-  if (lamp.shadow.mapSize.x !== q.lamp) { lamp.shadow.mapSize.set(q.lamp, q.lamp); lamp.shadow.map?.dispose(); lamp.shadow.map = null; } lamp.shadow.autoUpdate = false; lamp.shadow.needsUpdate = true; for (const o of [...world.trees, ...world.reeds]) o.count = Math.ceil(o.userData.all * q.wood); resize();
+  if (lamp.shadow.mapSize.x !== q.lamp) { lamp.shadow.mapSize.set(q.lamp, q.lamp); lamp.shadow.map?.dispose(); lamp.shadow.map = null; } lamp.shadow.autoUpdate = false; lamp.shadow.needsUpdate = true; for (const o of [...world.trees, ...world.reeds]) o.count = Math.ceil(o.userData.all * q.wood); resize(); if (ghost?.quality(quality())) relight();
 }
 /** Draw everything once, seen or not, so nothing has to be sent to the graphics chip in the middle of a walk. */
 function warmUp() {
