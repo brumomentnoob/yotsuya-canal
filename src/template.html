@@ -57,10 +57,10 @@ h1{margin:0;font:400 46px/1 var(--brush);text-shadow:0 2px 18px #000,0 0 3px #00
 #tabs{display:flex;gap:2px;padding:3px;background:#0a0e18d9;border:1px solid #e6dcc62e}
 #tabs button{min-height:42px;padding:0 15px;border:0;background:none;color:var(--ash);white-space:nowrap}#tabs button[aria-pressed=true]{background:var(--bone);color:var(--ink)}#tabs button:hover[aria-pressed=false]{color:var(--bone)}
 #tools{position:fixed;z-index:3;left:calc(24px + var(--l));bottom:calc(24px + var(--b));display:flex;gap:8px;align-items:center}
-#tools button{min-width:46px;height:46px;padding:0 13px;background:#0a0e18d9;border:1px solid #e6dcc62e;display:flex;align-items:center;justify-content:center;gap:8px}#tools button:hover{border-color:#e6dcc68c}
+#tools button,#tools a{text-decoration:none;min-width:46px;height:46px;padding:0 13px;background:#0a0e18d9;border:1px solid #e6dcc62e;display:flex;align-items:center;justify-content:center;gap:8px}#tools button:hover,#tools a:hover{border-color:#e6dcc68c}
 svg.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 @media (max-width:900px){header{flex-direction:column;gap:12px;padding-inline:calc(16px + var(--l)) calc(16px + var(--r));padding-top:calc(14px + var(--t))}h1{font-size:34px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}h1 span{font-size:16px;margin:0}
-#tabs{max-width:100%;overflow-x:auto;scrollbar-width:none}#tabs button{padding:0 8px;font-size:14.5px;flex:1 0 auto}#tools{left:calc(16px + var(--l));bottom:calc(16px + var(--b))}#zin,#zout{display:none!important}}
+#tabs{max-width:100%;overflow-x:auto;scrollbar-width:none}#tabs button{padding:0 8px;font-size:14.5px;flex:1 0 auto}#fast>span{display:grid;font-size:13px;line-height:1.25}#tools{left:calc(16px + var(--l));bottom:calc(16px + var(--b))}#zin,#zout{display:none!important}}
 @media (max-height:460px){header{flex-direction:row}h1{font-size:26px}h1 span{display:none}}
 </style>
 <header>
@@ -69,6 +69,7 @@ svg.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;str
 </header>
 <div id="tools">
   <button id="list" aria-expanded="false" aria-controls="dir"><svg class="ic" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>All cases</button>
+  <a id="fast" class="tool" href="https://haunted-japan-ranking.onrender.com" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24"><path d="M12 9v5l3 2M10 2h4"/><circle cx="12" cy="14" r="8"/></svg><span><span lang="ja">最速ランキング</span> Fastest times</span></a>
   <button id="mute" aria-pressed="false" aria-label="Sound"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="snd" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.700 7.700 0 0 1 0 11"/><path class="off" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
   <button id="zout" aria-label="Zoom out"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="zin" aria-label="Zoom in"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
   <button id="home" hidden>Whole map</button>
