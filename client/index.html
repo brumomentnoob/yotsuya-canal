@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sakauchi: The Backward Pilgrimage</title>
+<meta name="description" content="A first-person Japanese horror game for one to four players, in English and Japanese. In a village in the mountains of Kochi a mother has walked the pilgrim road backwards to call back her daughter. Walk backwards when the dead go by. Take her home, and do not look back. Plays in the browser on PC and phone.">
+<meta property="og:title" content="Sakauchi: The Backward Pilgrimage">
+<meta property="og:description" content="A co-op Japanese horror game in your browser, in English and Japanese. Take her home, and do not look back.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sakauchi-pilgrimage.onrender.com">
+<meta property="og:image" content="https://sakauchi-pilgrimage.onrender.com/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#06090c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2306090c'/%3E%3Cpath d='M16 5l11 9H5z' fill='%23c9b27a'/%3E%3Cpath d='M11 15h10l3 13H8z' fill='%23dfe3df'/%3E%3Cpath d='M16 15v13' stroke='%23a3321f' stroke-width='2'/%3E%3C/svg%3E">
+<script type="module" src="./src/main.js"></script>
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body class="boot">
+<canvas id="view" aria-label="Game view"></canvas>
+
+<div id="hud" hidden>
+  <div id="top"><ul id="mates"></ul><div id="seals" aria-label="The four halls"></div></div>
+  <div id="goal"></div>
+  <div id="bag"><span class="f"><i></i><b id="flareN">0</b> flare</span><span class="s"><i></i>stone <b id="stoneN">ready</b></span><span id="low" hidden>Crouched</span></div>
+  <div id="cross"></div>
+  <div id="count" lang="ja" role="status"></div>
+  <div id="prompt" hidden><kbd id="pkey">E</kbd><span id="ptext"></span><i id="pbar"></i></div>
+  <div id="say" role="status"></div>
+  <div id="stamina"><i></i></div>
+  <div id="candle" aria-label="Composure"><b></b><i></i></div>
+  <div id="marks"></div>
+  <div id="talk" hidden>Speaking</div>
+  <div id="hidden" hidden><span></span><small></small><i></i></div>
+  <div id="curse" hidden><b></b><span></span><i></i></div>
+  <div id="spirit" hidden><span></span><small></small></div>
+</div>
+
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <button id="bMenu" aria-label="Menu">Menu</button>
+  <div class="pad">
+    <button id="bUse" class="big">Use</button>
+    <button id="bRun">Run</button>
+    <button id="bBreath" hidden>Hold breath</button>
+    <button id="bLamp">Lantern</button>
+    <button id="bPing">Call</button>
+    <button id="bCrouch">Crouch</button>
+    <button id="bFlare">Flare</button>
+    <button id="bStone">Stone</button>
+    <button id="bTalk" hidden>Talk</button>
+  </div>
+</div>
+
+<div id="wheel" hidden>
+  <button data-p="here">Over here</button><button data-p="run">Run</button><button data-p="quiet">Quiet</button>
+  <p>Call to the others</p>
+</div>
+
+<div id="dead" role="status" hidden><canvas id="deadK"></canvas><p id="deadWhy"></p><p id="deadSub"></p></div>
+
+<div id="veil" hidden role="status" data-t="Climbing to the village"><div><span id="veilText">Climbing to the village</span><i><b id="veilBar"></b></i></div></div>
+
+<main id="menu">
+  <section id="title">
+    <header><p class="jp" lang="ja" aria-hidden="true">逆打ち</p><div><h1>Sakauchi</h1><p class="lede">The backward pilgrimage. A mother has walked the temple road the wrong way round for sixteen years, to call back her drowned daughter. Somebody has come.</p></div></header>
+    <div class="langs" data-own role="group" aria-label="Language / 言語"><button data-lang="ja" lang="ja">日本語</button><button data-lang="en" lang="en">English</button></div>
+    <div id="load"><span id="loadText">Lighting the lantern</span><i><b id="loadBar"></b></i></div>
+    <div id="fail" hidden>
+      <h2>The lantern will not light</h2>
+      <p id="failWhy"></p>
+      <ul id="failHelp">
+        <li>Open this address in Safari or Chrome itself, not inside another app or a remote browser.</li>
+        <li>On a computer, turn on "graphics acceleration" in the browser's settings, then restart it.</li>
+        <li>Update the browser. iPhones and iPads need iOS 15 or newer.</li>
+      </ul>
+      <p id="failUrl"></p>
+      <nav><button id="retry" class="primary">Try again</button><button id="failCopy">Copy address</button></nav>
+      <p id="failDetail"></p>
+    </div>
+    <div id="entry" hidden>
+      <label class="name">Your name <input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Pilgrim"></label>
+      <button id="quick" class="primary" hidden>Play with anyone</button>
+      <div id="online">
+        <button id="create">Play with friends</button>
+        <form id="joinForm"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Room code"><button>Join</button></form>
+      </div>
+      <button id="solo">Walk alone</button>
+      <p id="note" role="status"></p>
+      <p id="warn">Contains jump scares, sudden loud sounds and flickering light. You can turn the jump scares off in Settings.</p>
+      <p id="site" hidden>To play with friends or strangers, open <a href="https://sakauchi-pilgrimage.onrender.com" target="_blank" rel="noopener">sakauchi-pilgrimage.onrender.com</a> in Safari or Chrome.</p>
+      <nav><button data-open="rules">How to survive</button><button data-open="settings">Settings</button></nav>
+      <div class="more"><button id="fast" hidden><span lang="ja">最速ランキング</span> Fastest times</button><button id="shareIt">Share this game</button></div>
+      <nav class="others" aria-label="Our other games"><p>Our other games</p><a href="https://yotsuya-canal.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">四谷堀</span>Yotsuya Canal</a><a href="https://am-i-pretty.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">口裂け女</span>Am I Pretty?</a><a href="https://sugisawa-village.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">杉澤村</span>Sugisawa Village</a><a href="https://inunaki-tunnel.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">犬鳴隧道</span>Inunaki Tunnel</a><a href="https://okiku-nine-plates.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">播州皿屋敷</span>Okiku and the Nine Plates</a><a href="https://aokigahara-sea-of-trees.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">青木ヶ原樹海</span>Aokigahara</a><a href="https://haunted-japan-map.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">怪談地図</span>Haunted Japan Map</a></nav>
+    </div>
+  </section>
+
+  <section id="room" hidden>
+    <h2>Room <b id="rcode"></b></h2>
+    <div class="share"><img id="qr" alt="QR code that opens this room on a phone" hidden><div><p id="shareHow">Send this link to your friends:</p><p id="link"></p><button id="copy">Copy link</button></div></div>
+    <ul id="party"></ul>
+    <button id="begin" class="primary">Go up to the village</button><p id="wait" hidden>Waiting for the host to lead the way.</p>
+    <button id="leave">Leave room</button>
+  </section>
+
+  <section id="rules" hidden>
+    <h2>What the pilgrims say</h2>
+    <dl>
+      <dt>The four slips</dt><dd>One each for Awakening, Discipline, Enlightenment and Nirvana. Find them and take each to the hall with the same name over its door, one at a time. The stone Kannon inside will turn round. You can always put a slip down.</dd>
+      <dt>When 逆 shows, walk backwards</dt><dd>You will hear bells, and have about two seconds. Then the dead go by, and you must walk as they do: keep moving, with your back to where you are going. If you walk forwards, or stand still, they take you. Inside a hall or a hollow tree you are safe.</dd>
+      <dt>The one who came back</dt><dd>Shino drowned, and was called back the wrong way round. Her face looks the way she walks, and her chest looks behind her. She stops when the dead go by, and then she comes on.</dd>
+      <dt>The road</dt><dd>Where the road leaves the village it comes in again somewhere else, and each time the dead have gone by that is a different place. It can save you a long walk.</dd>
+      <dt>Dead branches</dt><dd>Some stretches of road are covered with them. Crouch to cross without breaking any.</dd>
+      <dt>She hears you</dt><dd>Running carries. So do branches and shouting. Crouch to move without a sound. You will hear her bell before you see her.</dd>
+      <dt>Put out the light</dt><dd>In deep grass, crouched, with your lantern out, she walks straight past. Or climb into a hollow tree and hold your breath.</dd>
+      <dt>When her arms go up</dt><dd>You have about a second. Run, or step to the side. If she misses, she falls on her hands for a moment.</dd>
+      <dt>Flares and stones</dt><dd>She cannot leave a flare alone: throw one and go the other way. A stone makes her go and look. You carry one flare, and there are more to find.</dd>
+      <dt>The wayside god</dt><dd>When a light shows beside it, ask the way. A small fire goes ahead of you to one of the slips. Follow it.</dd>
+      <dt>Taking her home</dt><dd>With all four halls put right, ring the bell beside her mother. Shino will walk behind you to the river. Do not run, because she runs when you run. Do not stand still. And whatever you hear, do not look back at her. Everyone still alive has to reach the water.</dd>
+      <dt>If someone falls</dt><dd>They have 20 seconds. Reach them and hold the use button. What they were carrying stays where they fell. The second time there is no coming back. Alone, there is no first time.</dd>
+      <dt>The small map</dt><dd>The arrow is you and the dots are your friends. Press M, or tap it, to open the whole village. It never shows where she is, or where anything is hidden.</dd>
+      <dt>Not everything you see is there</dt><dd>Some visions are only for you, and cannot hurt you.</dd>
+      <dt>Something they loved</dt><dd>One small thing lies somewhere it was never meant to be found, with a faint light on it. You can leave without it. It will not be the end of it if you do, or if you leave anybody behind.</dd>
+    </dl>
+    <div id="keys"></div>
+    <button data-back>Back</button>
+  </section>
+
+  <section id="fastest" data-own hidden></section>
+
+  <section id="settings" hidden>
+    <h2>Settings</h2>
+    <div class="langs" data-own role="group" aria-label="Language / 言語"><button data-lang="ja" lang="ja">日本語</button><button data-lang="en" lang="en">English</button></div>
+    <label>Graphics <select id="sQ"><option value="auto">Automatic</option><option value="high">High</option><option value="medium">Medium</option><option value="mobile">Mobile / battery</option></select></label>
+    <label>Brightness <input id="sBright" type="range" min="0.6" max="2.6" step="0.1"></label>
+    <label>Look speed <input id="sLook" type="range" min="0.3" max="2.5" step="0.1"></label>
+    <label>Volume <input id="sVol" type="range" min="0" max="1" step="0.05"></label>
+    <label class="check"><input id="sJumps" type="checkbox"> Sudden jump scares</label>
+    <label class="check"><input id="sMap" type="checkbox"> Small map in the corner</label>
+      <label class="check"><input id="sCalm" type="checkbox"> Reduce flashes, glitches and shake</label>
+    <button data-back>Back</button>
+  </section>
+
+  <section id="pause" hidden>
+    <h2>Paused</h2><p id="pauseNote"></p>
+    <button id="resume" class="primary">Return</button>
+    <nav><button data-open="rules">How to survive</button><button data-open="settings">Settings</button></nav>
+    <button id="quit">Leave the village</button>
+  </section>
+
+  <section id="end" hidden>
+    <h2 id="endTitle"></h2><p id="endText"></p>
+    <div id="endRun" data-own hidden></div>
+    <button id="again" class="primary">Go back in</button><p id="endWait" hidden>Waiting for the host.</p>
+    <button id="shareEnd">Dare a friend to go</button>
+    <button id="home">Back to the start</button>
+    <nav class="others" aria-label="Our other games"><p>Our other games</p><a href="https://yotsuya-canal.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">四谷堀</span>Yotsuya Canal</a><a href="https://am-i-pretty.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">口裂け女</span>Am I Pretty?</a><a href="https://sugisawa-village.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">杉澤村</span>Sugisawa Village</a><a href="https://inunaki-tunnel.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">犬鳴隧道</span>Inunaki Tunnel</a><a href="https://okiku-nine-plates.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">播州皿屋敷</span>Okiku and the Nine Plates</a><a href="https://aokigahara-sea-of-trees.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">青木ヶ原樹海</span>Aokigahara</a><a href="https://haunted-japan-map.onrender.com" target="_blank" rel="noopener"><span lang="ja" aria-hidden="true">怪談地図</span>Haunted Japan Map</a></nav>
+  </section>
+</main>
+</body>
+</html>
