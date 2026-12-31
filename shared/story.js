@@ -1,5 +1,7 @@
 // What happened here, in the order you are likely to find it out.
 import { SPOTS, floorY } from './map.js';
+import { STORY2 } from './text2.js';
+import { live } from './say.js';
 export const relicPlaces = () => SPOTS.map(s => ({ x: s.x, z: s.z, y: s.y ?? floorY(s.x, s.z) + .02, ry: (s.ry || 0) + .6 }));
 export const PARTS = ['the jewel', 'the key', 'the scroll', 'the rice'];
 export const STORY = {
@@ -17,3 +19,4 @@ export const STORY = {
     ends: { true: ['The way out', 'The last flame goes out at the edge of the road, and it is morning, and every bird in the forest is singing. In your hand the little bell rings once by itself, to say that you have passed.', 'Closed'], cursed: ['The way out', 'You reach the road at dawn. On the way home the trees along it are always the same trees, in the same order.', 'Still open'], lost: ['Nobody came out', 'The paths have closed over. On the oldest trees there are some new marks, about as high as a hand can reach.', 'Still open'] },
   },
 };
+STORY[2] = live(STORY2);

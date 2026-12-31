@@ -1,7 +1,7 @@
 // The small map in the top left corner: north is up, you are in the middle. It shows the place, you and your friends.
 // It never shows the dead, and never where anything is hidden. M, a click or a tap opens the whole map.
 const C = 14, CELL = 2, PX = C / CELL; // pixels per tile and per metre on the drawn sheet
-const FLOOR = { '.': '#a3a07c', p: '#7f8766', X: '#8b7f68', r: '#cdbf9d', d: '#dccfac', D: '#dccfac', e: '#b39f78', b: '#9b8156', '=': '#b0925f', s: '#8f8873', u: '#6f6d68', h: '#b9b5a4', 1: '#b9b5a4', 2: '#b9b5a4', 3: '#b9b5a4', c: '#89866f', o: '#8d7f66', R: '#4a4640', W: '#a3977c', '~': '#2b4a63', r: '#8f8a84', d: '#9d968a', ',': '#7b7f5e' };
+const FLOOR = { '.': '#a3a07c', p: '#7f8766', X: '#8b7f68', r: '#cdbf9d', d: '#dccfac', D: '#dccfac', u: '#d8cba6', e: '#b39f78', b: '#9b8156', '=': '#b0925f', s: '#8f8873', h: '#b9b5a4', 1: '#b9b5a4', 2: '#b9b5a4', 3: '#b9b5a4', c: '#89866f', o: '#8d7f66', R: '#4a4640', W: '#a3977c', '~': '#2b4a63', r: '#8f8a84', d: '#9d968a', ',': '#7b7f5e' };
 const OPEN = t => t !== '#' && t !== 'H' && t !== '~' && t !== 'B' && t !== undefined, INK = '#17130e';
 
 function sheet(P, ch, wet, marks) { // the whole level, drawn once
@@ -26,7 +26,7 @@ function sheet(P, ch, wet, marks) { // the whole level, drawn once
     if (m.k === 'torii') { g.moveTo(-10, -7); g.quadraticCurveTo(0, -4.500, 10, -7); g.moveTo(-7.500, -1); g.lineTo(7.500, -1); g.moveTo(-5.500, -5); g.lineTo(-5.500, 9); g.moveTo(5.500, -5); g.lineTo(5.500, 9); line(INK, 6.500); line('#e2492f', 3); }
     else if (m.k === 'well') { g.arc(0, 0, 5, 0, 7); g.fillStyle = '#16222b'; g.fill(); line('#e9dfc8', 2); }
     else if (m.k === 'god') { g.arc(0, 0, 8, 0, 7); g.fillStyle = '#3d6b8a'; g.fill(); line(INK, 2); g.fillStyle = '#fff0e6'; g.font = '700 11px "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('道', 0, .5); }
-    else { g.rect(-9, -9, 18, 18); g.fillStyle = m.k === 'exit' || m.k === 'car' ? '#2f5f7d' : m.k === 'phone' ? '#b8442f' : '#a5682c'; g.fill(); line(INK, 2); g.fillStyle = '#fff6e2'; g.font = '700 13px "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText({ exit: '出', phone: '電', fire: '火', bell: '鐘', car: '車', law: '村' }[m.k], 0, 1); } g.restore(); }
+    else { g.rect(-9, -9, 18, 18); g.fillStyle = m.k === 'exit' || m.k === 'car' ? '#2f5f7d' : m.k === 'phone' ? '#b8442f' : '#a5682c'; g.fill(); line(INK, 2); g.fillStyle = '#fff6e2'; g.font = '700 13px "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText({ exit: '出', phone: '電', fire: '火', bell: '鐘', car: '車', law: '村' }[m.k] || m.g, 0, 1); } g.restore(); }
   return c;
 }
 

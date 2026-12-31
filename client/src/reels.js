@@ -1,4 +1,5 @@
 // The forest from above, where it looks like water; a path that is not where it was; four foxes; and one tree too many.
+import { reelTwo } from './tworeel.js';
 import * as THREE from 'three';
 import { draw } from './textures.js';
 import { U } from './materials.js';
@@ -38,4 +39,4 @@ function lost({ root, world, from: F, low, lamp, sfx }) {
     done() { U.uHush.value = 0; S.quiet = false; world.fox.wake(0); },
   };
 }
-export const REELS = { 1: lost }, samples = () => { const w = variants(), g = white(new THREE.BoxGeometry(.01, .01, .01)); return [...w, new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }), 1), new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0, fog: false })), new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: draw(4, 4, () => {}), fog: false, transparent: true }))]; };
+export const REELS = { 1: lost, 2: reelTwo }, samples = () => { const w = variants(), g = white(new THREE.BoxGeometry(.01, .01, .01)); return [...w, new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }), 1), new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0, fog: false })), new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: draw(4, 4, () => {}), fog: false, transparent: true }))]; };
