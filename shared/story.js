@@ -1,5 +1,7 @@
 // What happened here, in the order you are likely to find it out.
 import { SPOTS, floorY } from './map.js';
+import { STORY2 } from './text2.js';
+import { live } from './say.js';
 export const relicPlaces = () => SPOTS.filter(s => s.z < 44).map(s => ({ x: s.x, z: s.z, y: s.y ?? floorY(s.x, s.z) + .02, ry: (s.ry || 0) + .6 }));
 export const PARTS = ['the battery', 'the petrol', 'the spark plugs', 'the key'];
 export const STORY = {
@@ -17,3 +19,4 @@ export const STORY = {
     ends: { true: ['The engine caught', 'You drive down to the town without speaking. On the dashboard the collar rings once at every bend, and then, at the first streetlight, it stops.', 'Closed'], cursed: ['The engine caught', 'You reach the town before dawn. In the mirror, a white car keeps the same distance all the way home.', 'Still open'], lost: ['Nobody drove away', 'In the morning a road crew finds your car by the wall. The engine is running. There is nobody in it.', 'Still open'] },
   },
 };
+STORY[2] = live(STORY2);

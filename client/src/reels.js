@@ -1,4 +1,5 @@
 // A road that the map has forgotten, a wall, a telephone, and what is written on the other side.
+import { reelTwo } from './tworeel.js';
 import * as THREE from 'three';
 import { draw } from './textures.js';
 import { key, cutTo, along } from './cutscene.js';
@@ -66,4 +67,4 @@ function lostRoad({ root, M: own, world, from: F, low, lamp, sfx }) {
     done() { root.visible = true; if (world.car.lid) { world.car.lid.rotation.x = .98; world.car.bay.visible = true; } world.car.light(0); },
   };
 }
-export const REELS = { 1: lostRoad }, samples = M => { const w = variants(), g = white(new THREE.BoxGeometry(.01, .01, .01)); return [...w, new THREE.InstancedMesh(g, M.bark, 1), new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), 1), new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true }), 1), new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: draw(4, 4, () => {}) })), new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: draw(4, 4, () => {}), transparent: true, side: THREE.DoubleSide }))]; };
+export const REELS = { 1: lostRoad, 2: reelTwo }, samples = M => { const w = variants(), g = white(new THREE.BoxGeometry(.01, .01, .01)); return [...w, new THREE.InstancedMesh(g, M.bark, 1), new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), 1), new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true }), 1), new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: draw(4, 4, () => {}) })), new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: draw(4, 4, () => {}), transparent: true, side: THREE.DoubleSide }))]; };
