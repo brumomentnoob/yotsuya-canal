@@ -8,7 +8,7 @@ export class Input {
     const K = { KeyF: 'lamp', KeyQ: 'candy', KeyR: 'pomade' };
     addEventListener('keydown', e => {
       if (!this.active || /INPUT|SELECT/.test(e.target.tagName)) return; if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); this.setTouch(false); if (e.repeat) return; this.keys.add(e.code);
-      if (e.code === 'KeyE') { this.hold = true; on.use(); } else if (K[e.code]) on[K[e.code]](); else if (e.code === 'KeyV') on.talk(true); else if (e.code === 'KeyC') this.openWheel(); else if (/^Digit[123]$/.test(e.code)) on.num(+e.code[5]); else if (e.code === 'KeyP' || (e.code === 'Escape' && !this.locked)) on.pause();
+      if (e.code === 'KeyE') { this.hold = true; on.use(); } else if (K[e.code]) on[K[e.code]](); else if (e.code === 'KeyV') on.talk(true); else if (e.code === 'KeyC') this.openWheel(); else if (/^Digit[1234]$/.test(e.code)) on.num(+e.code[5]); else if (e.code === 'KeyP' || (e.code === 'Escape' && !this.locked)) on.pause();
     });
     addEventListener('keyup', e => { this.keys.delete(e.code); if (e.code === 'KeyE') this.hold = false; if (e.code === 'KeyV') on.talk(false); if (e.code === 'KeyC') this.closeWheel(true); });
     addEventListener('blur', () => this.release());

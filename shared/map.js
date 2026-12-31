@@ -1,11 +1,12 @@
 // The neighbourhood as a tile map. Shared by the server, solo play and the renderer.
 //   #  house lot   .  street   p  park   r  room   d  sliding door
 //   R  railway     =  level crossing     X  road that runs off into the fog
-//   f  shop floor          (chapter three)
+//   f  shop floor          (chapter three)      chapter four: see home.js
 //   s  stair       u  underpass  h  hallway  1 2 3  fire doors   D  the clinic's front door       (chapter two)
 import { chooseHides } from './spots.js';
 import { CLINIC } from './clinic.js';
 import { STORE } from './store.js';
+import { HOME } from './home.js';
 export const CELL = 2;
 const TOWN = [
   '########################',
@@ -42,7 +43,7 @@ const TOWN = [
   '########################',
 ];
 /** Everything below belongs to whichever chapter is in use. A server can run rooms in different chapters, so each Sim calls useChapter before it does anything. */
-export let chapter = 0, MAP, W, H, COINS_NEEDED, START, PHONE, TAXI, DOORS, walkCells, POLES, SPOTS, MACHINES, HIDES, BREAKERS, FIRE, EXIT, EXAM, DOLLS = [], ISLES = [], DESK = null;
+export let chapter = 0, MAP, W, H, COINS_NEEDED, START, PHONE, TAXI, DOORS, walkCells, POLES, SPOTS, MACHINES, HIDES, BREAKERS, FIRE, EXIT, EXAM, DOLLS = [], ISLES = [], MIRRORS = [], DESK = null;
 let COLLIDERS, CAR;
 export const RAIL_Z0 = 30, RAIL_Z1 = 34;
 
@@ -113,27 +114,37 @@ const mall = { ...STORE,
     c.COLLIDERS = [...c.SPOTS, ...c.MACHINES, ...c.HIDES, ...c.DOLLS, ...c.ISLES, c.DESK];
   },
 };
+const house = { ...HOME,
+  fill(c) {
+    c.MIRRORS = HOME.MIRRORS.map(([cx, cz, dx, dz]) => ({ x: (cx + .5 + dx * .5) * CELL, z: (cz + .5 + dz * .5) * CELL, dx, dz })); c.ISLES = HOME.ISLES.map(([x, z]) => ({ x, z, r: .56, d: 2 })); c.TUBES = HOME.LAMPS.map(([cx, cz]) => ({ ...centre(cx, cz) })); c.POLES = []; c.MACHINES = []; const glass = c.MIRRORS.map(m => ({ x: m.x - m.dx * .5, z: m.z - m.dz * .5, d: 1.7 })), solid = [c.DESK, ...c.ISLES, { ...EXIT, d: 4 }];
+    c.SPOTS = chooseSpots([...solid, ...glass], 24, (t, cx, cz) => cz > 5 && cz < 23 && 'rh'.includes(t), (cx, cz) => far([c.DESK], centre(cx, cz), 2.4) && far(glass, centre(cx, cz), 1.5), 4);
+    c.HIDES = chooseHides({ cells: walkCells, centre, ok: (cx, cz, pass) => (tile(cx, cz) === 'r') === (pass === 0) && !(pass === 1 && tile(cx, cz) !== 'h') && cz > 5 && cz < 23, wall: (cx, cz) => tile(cx, cz) === '#', kind: () => 'closet', gap: 6, max: 14,
+      avoid: [...c.SPOTS.map(p => ({ ...p, d: 1.5 })), ...glass.map(p => ({ ...p, d: 1.9 })), { ...c.DESK, d: 2 }, ...c.ISLES.map(p => ({ ...p, d: 1.7 })), ...DOORS.map(d => ({ ...d, d: 1.75 }))] });
+    chooseSpots([...solid, ...glass], 48, (t, cx, cz) => cz > 5 && cz < 23 && 'rh'.includes(t), (cx, cz) => far([c.DESK], centre(cx, cz), 2.4) && far([...c.HIDES, ...glass], centre(cx, cz), 1.6), 2.6, c.SPOTS);
+    c.COLLIDERS = [...c.SPOTS, ...c.HIDES, ...c.ISLES, c.DESK];
+  },
+};
 export let TUBES;
 const ready = {};
 /** Make chapter n the current map. Cheap after the first time. */
 export function useChapter(n) {
-  n = n === 2 || n === 3 ? n : 1; if (n === chapter) return; chapter = n; let c = ready[n];
+  n = n > 1 && n < 5 ? n | 0 : 1; if (n === chapter) return; chapter = n; let c = ready[n];
   if (!c) {
-    c = ready[n] = { ...(n === 3 ? mall : n === 2 ? clinic : town) }; ({ MAP, START, PHONE, TAXI, EXIT, EXAM } = c); W = c.W = MAP[0].length; H = c.H = MAP.length; DOORS = c.DOORS = []; walkCells = c.walkCells = [];
+    c = ready[n] = { ...(n === 4 ? house : n === 3 ? mall : n === 2 ? clinic : town) }; ({ MAP, START, PHONE, TAXI, EXIT, EXAM } = c); W = c.W = MAP[0].length; H = c.H = MAP.length; DOORS = c.DOORS = []; walkCells = c.walkCells = [];
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       if (canStand(tile(cx, cz))) walkCells.push([cx, cz]);
       if (tile(cx, cz) === 'd' || tile(cx, cz) === 'D') { const [dx, dz] = DIRS.find(([a, b]) => n > 1 ? canStand(tile(cx + a, cz + b)) : tile(cx + a, cz + b) === '.'), o = n > 1 ? 0 : .5; DOORS.push({ main: tile(cx, cz) === 'D', cx, cz, dx, dz, x: (cx + .5 + dx * o) * CELL, z: (cz + .5 + dz * o) * CELL }); }
     }
     c.fill(c); c.CAR = [-1.6, -.5, .6, 1.6].map(d => ({ x: TAXI.x + d, z: TAXI.z, r: .92 }));
   }
-  ({ MAP, W, H, COINS_NEEDED, START, PHONE, TAXI, DOORS, walkCells, POLES, SPOTS, MACHINES, HIDES, BREAKERS, FIRE, EXIT, EXAM, COLLIDERS, CAR, TUBES = [], DOLLS = [], ISLES = [], DESK = null } = c);
+  ({ MAP, W, H, COINS_NEEDED, START, PHONE, TAXI, DOORS, walkCells, POLES, SPOTS, MACHINES, HIDES, BREAKERS, FIRE, EXIT, EXAM, COLLIDERS, CAR, TUBES = [], DOLLS = [], ISLES = [], MIRRORS = [], DESK = null } = c);
 }
 
 /** How deep the underpass lies, and the two flights of stairs that lead to it: [z at the top, z at the bottom]. */
 export const DEEP = 2.4, FLIGHTS = [[58, 54], [38, 42]];
 /** Chapter three goes down: the roof at nought, one floor, another floor. */
 export const STOREY = 2.4; const ramp = (z, a, b) => Math.min(1, Math.max(0, (z - a) / (b - a)));
-export function floorY(x, z) { const t = tileAt(x, z); if (chapter === 3) return z >= 52 ? -STOREY * ramp(z, 56, 52) : z >= 32 ? -STOREY : z >= 28 ? -STOREY * (1 + ramp(z, 32, 28)) : -STOREY * 2; if (chapter === 2) { if (t === 'u') return -DEEP; if (t !== 's') return 0; const [a, b] = z > 48 ? FLIGHTS[0] : FLIGHTS[1]; return -DEEP * Math.min(1, Math.max(0, (z - a) / (b - a))); } return t === 'r' ? .12 : t === '=' ? .06 : 0; }
+export function floorY(x, z) { const t = tileAt(x, z); if (chapter === 4) return z >= 10 && z < 48 ? .3 : 0; if (chapter === 3) return z >= 52 ? -STOREY * ramp(z, 56, 52) : z >= 32 ? -STOREY : z >= 28 ? -STOREY * (1 + ramp(z, 32, 28)) : -STOREY * 2; if (chapter === 2) { if (t === 'u') return -DEEP; if (t !== 's') return 0; const [a, b] = z > 48 ? FLIGHTS[0] : FLIGHTS[1]; return -DEEP * Math.min(1, Math.max(0, (z - a) / (b - a))); } return t === 'r' ? .12 : t === '=' ? .06 : 0; }
 
 export function resolve(x, z, r, env) {
   for (let pass = 0; pass < 2; pass++) {

@@ -25,7 +25,7 @@ function sheet(P, ch, wet, marks) { // the whole level, drawn once
     const line = (col, wd) => { g.strokeStyle = col; g.lineWidth = wd; g.stroke(); }; g.beginPath();
     if (m.k === 'torii') { g.moveTo(-10, -7); g.quadraticCurveTo(0, -4.500, 10, -7); g.moveTo(-7.500, -1); g.lineTo(7.500, -1); g.moveTo(-5.500, -5); g.lineTo(-5.500, 9); g.moveTo(5.500, -5); g.lineTo(5.500, 9); line(INK, 6.500); line('#e2492f', 3); }
     else if (m.k === 'well') { g.arc(0, 0, 5, 0, 7); g.fillStyle = '#16222b'; g.fill(); line('#e9dfc8', 2); }
-    else { g.rect(-9, -9, 18, 18); g.fillStyle = m.k === 'exit' ? '#2f7d52' : m.k === 'phone' ? '#b8442f' : '#a5682c'; g.fill(); line(INK, 2); g.fillStyle = '#fff6e2'; g.font = '700 13px "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText({ exit: '出', phone: '電', desk: '化', fire: '火', bell: '鐘' }[m.k], 0, 1); } g.restore(); }
+    else { g.rect(-9, -9, 18, 18); g.fillStyle = m.k === 'exit' ? '#2f7d52' : m.k === 'phone' ? '#b8442f' : '#a5682c'; g.fill(); line(INK, 2); g.fillStyle = '#fff6e2'; g.font = '700 13px "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText({ exit: '出', phone: '電', desk: '化', fire: '火', table: '台', bell: '鐘' }[m.k], 0, 1); } g.restore(); }
   return c;
 }
 

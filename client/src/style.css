@@ -139,3 +139,10 @@ body:has(#ask:not([hidden])) #touch, body:has(#ask:not([hidden])) #her, body:has
 /* candy and pomade, still in reach while she is asking */
 #gifts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; } #gifts button { min-height: 50px; padding: 6px 18px; font-size: 17px; font-weight: 700; background: #2a1804e0; border: 1px solid #e09a2c; color: #ffd9a0; touch-action: none; } #gifts #givePomade { background: #10241be0; border-color: #7fbf9c; color: #cdeedd; } #gifts button[hidden] { display: none; } #gifts kbd { margin-right: 9px; } .touch #gifts kbd { display: none; } #pocket kbd { margin-left: 6px; } .touch #pocket kbd { display: none; }
 @media (max-height: 480px) { #gifts button { min-height: 42px; font-size: 15px; } }
+/* what has been carried home, one chapter at a time */
+.shelf { grid-column: 1 / -1; margin: 0; font-size: 13px; color: #d9b26a; } @media (max-height: 480px) { .shelf { display: none; } }
+#next:not([hidden]) ~ #again { background: none; color: inherit; font-weight: 400; border: 1px solid #ffffff40; }
+
+/* four chapters, two by two */
+.chap { grid-template-columns: 1fr 1fr; gap: 6px; } @media (max-height: 480px) { .chap { grid-template-columns: repeat(4, 1fr); } }
+#answers { flex-wrap: wrap; } #answers [hidden] { display: none; } #answers .name { flex-basis: 100%; grid-column: 1 / -1; background: #e9dfc8; color: #17130d; font-weight: 700; } #answers .name kbd { color: inherit; border-color: #17130d66; }
