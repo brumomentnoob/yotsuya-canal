@@ -1,4 +1,5 @@
 // Ten places on a mat, nine plates; a well, from the inside; and the gate you should not have come in by.
+import { reelTwo } from './tworeel.js';
 import * as THREE from 'three';
 import { draw } from './textures.js';
 import { key, cutTo } from './cutscene.js';
@@ -46,4 +47,4 @@ function nine({ root, M, T, world, from: F, lamp, sfx }) {
     done() { K.root.visible = false; K.root.rotation.set(0, 0, 0); },
   };
 }
-export const REELS = { 1: nine }, samples = M => { const w = variants(), g = white(new THREE.BoxGeometry(.01, .01, .01)); return [...w, new THREE.InstancedMesh(new THREE.SphereGeometry(.01, 5, 4), new THREE.MeshBasicMaterial({ color: 0 }), 1), new THREE.Mesh(new THREE.BoxGeometry(.01, .01, .01), new THREE.MeshStandardMaterial({ color: 0x3a0d0c, roughness: 1 })), new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: draw(4, 4, () => {}) })), new THREE.Mesh(g, M.tatami)]; };
+export const REELS = { 1: nine, 2: reelTwo }, samples = M => { const w = variants(), g = white(new THREE.BoxGeometry(.01, .01, .01)); return [...w, new THREE.InstancedMesh(new THREE.SphereGeometry(.01, 5, 4), new THREE.MeshBasicMaterial({ color: 0 }), 1), new THREE.Mesh(new THREE.BoxGeometry(.01, .01, .01), new THREE.MeshStandardMaterial({ color: 0x3a0d0c, roughness: 1 })), new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: draw(4, 4, () => {}) })), new THREE.Mesh(g, M.tatami)]; };

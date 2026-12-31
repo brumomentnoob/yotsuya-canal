@@ -1,0 +1,75 @@
+// Builds a place out of its tile map from the inside: floor, walls and roof in one skin, bent by one field, so nothing has a seam.
+import * as THREE from 'three';
+import { W, H, CELL, tile, canStand, floorY, roofY, DOORS, HIDES, SPOTS, STATIONS, FIN, EXIT, FIRES, BLOCKS, tileAt } from '../../shared/map.js';
+import { DEF } from '../../shared/def2.js';
+import { Batch } from './batch.js';
+import { buildHides } from './hideaway.js';
+import { glowBlob } from './pictures.js';
+import { U } from './materials.js';
+
+export const rnd = (a, b = 0, s = 1) => { const v = Math.sin(a * 127.1 + b * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
+const h3 = (x, y, z) => { const v = Math.sin(x * 127.1 + y * 269.5 + z * 311.7) * 43758.5453; return v - Math.floor(v); }, q = t => t * t * (3 - 2 * t);
+export function noise(x, y, z) { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), a = q(x - X), b = q(y - Y), c = q(z - Z), l = (p, r, k) => p + (r - p) * k, g = (i, j, k) => h3(X + i, Y + j, Z + k); return l(l(l(g(0, 0, 0), g(1, 0, 0), a), l(g(0, 1, 0), g(1, 1, 0), a), b), l(l(g(0, 0, 1), g(1, 0, 1), a), l(g(0, 1, 1), g(1, 1, 1), a), b), c) * 2 - 1; }
+/** A wall's own frame: a runs along it, y up, o out into the room. */
+export function frame(mx, mz, nx, nz, y0 = 0) { const ry = Math.atan2(nx, nz), tx = Math.cos(ry), tz = -Math.sin(ry), at = (a, y, o) => [mx + tx * a + nx * o, y + y0, mz + tz * a + nz * o]; return { ry, y0, at, box: (B, mat, a, y, o, sa, sy, so, opt = {}) => { const [x, Y, z] = at(a, y, o); B.box(mat, x, Y, z, sa, sy, so, { ...opt, ry: ry + (opt.ry || 0) }); }, geo: (B, mat, g, a, y, o, opt = {}) => { const [x, Y, z] = at(a, y, o); B.geo(mat, g, x, Y, z, { ...opt, ry: ry + (opt.ry || 0) }); } }; }
+export const picture = (w, h, paint) => { const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+export const MINCHO = '"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif', GOTHIC = '"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP","Noto Sans JP",sans-serif';
+/** A flat thing with writing on it, hung on a wall. */
+export function board(root, F, tex, a, y, o, w, h, m = {}) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: .8, ...(({ tilt, ...o }) => o)(m) })); p.position.set(...F.at(a, y, o)); p.rotation.set(0, F.ry, m.tilt || 0, 'YXZ'); p.receiveShadow = true; root.add(p); return p; }
+export const glow = (color, s, k = .5) => { const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowBlob(), color, transparent: true, opacity: k, depthWrite: false, blending: THREE.AdditiveBlending })); g.scale.setScalar(s); return g; };
+/** Fire: a few tongues that never agree, and what they light. */
+export function fire(size = 1) {
+  const g = new THREE.Group(), T = []; for (let i = 0; i < 7; i++) { const s = glow(i % 2 ? 0xff7a28 : 0xffb347, .3, .8); s.userData.i = i; T.push(s); g.add(s); } const halo = glow(0xff7a30, 1.6 * size, .3); halo.position.y = .3 * size; g.add(halo);
+  g.userData.tick = (t, k) => { g.visible = k > .02; for (const s of T) { const i = s.userData.i, f = (t * (1.1 + i * .13) + i * .37) % 1; s.position.set(Math.sin(i * 2.4 + t * 2) * .12 * size * (1 - f), (.05 + f * .55) * size, Math.cos(i * 1.7 + t * 1.6) * .12 * size * (1 - f)); s.scale.set((.34 - f * .22) * size, (.5 - f * .2) * size, 1); s.material.opacity = k * Math.sin(Math.min(1, f + .12) * Math.PI) * .9; } halo.material.opacity = k * (.24 + .06 * Math.sin(t * 11)); }; return g;
+}
+
+/** look: { amp, n, skin: { floor, wall, ceil } materials by tile letter, bands } */
+export function shell(root, look) {
+  const n = look.n || 4, amp = look.amp ?? 0, S = 1 / n, bins = new Map(), all = new Map(), bend = (x, y, z, k) => amp ? [x + noise(x * .9, y * .9, z * .9) * amp + noise(x * 2.7 + 9, y * 2.7, z * 2.7) * amp * .35, y + noise(x * .8 + 31, 4, z * .8) * amp * k + noise(x * 2.3, 7, z * 2.3 + 5) * amp * .3 * k, z + noise(x * .9 + 57, y * .9, z * .9 + 13) * amp + noise(x * 2.7, y * 2.7, z * 2.7 + 21) * amp * .35] : [x, y, z];
+  const bin = (m, x, z) => { const k = m.uuid + Math.floor(x / 16) + ',' + Math.floor(z / 16); let b = bins.get(k); if (!b) bins.set(k, b = { m, p: [], u: [], c: [], i: [], n: [] }); return b; };
+  const corner = (x, z) => { let s = 0; for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) if (!canStand(tile(x + a, z + b))) s++; return s / 4; };
+  const patch = (m, X, Z, nu, nv, f, flip) => { const b = bin(m, X, Z), k = b.p.length / 3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const [p, uv, c] = f(i / nu, j / nv); b.p.push(...p); b.u.push(...uv); const t = look.tint ? look.tint(p[0], p[1], p[2]) : null; t ? b.c.push(c * t[0], c * t[1], c * t[2]) : b.c.push(c, c, c); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = k + j * (nu + 1) + i, w = nu + 1; flip ? b.i.push(a, a + w, a + 1, a + 1, a + w, a + w + 1) : b.i.push(a, a + 1, a + w, a + 1, a + w + 1, a + w); } };
+  for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
+    const t = tile(cx, cz); if (!canStand(t)) continue; const x0 = cx * CELL, z0 = cz * CELL, c = [[corner(cx, cz), corner(cx + 1, cz)], [corner(cx, cz + 1), corner(cx + 1, cz + 1)]], ao = (u, v) => 1 - .62 * ((c[0][0] * (1 - u) + c[0][1] * u) * (1 - v) + (c[1][0] * (1 - u) + c[1][1] * u) * v);
+    const fk = amp ? .35 : 0, uvf = look.uvFloor || .5, mottle = (x, y, z) => .82 + .3 * noise(x * .35, y * .35, z * .35);
+    patch(look.floor(t, cx, cz), x0, z0, n, n, (u, v) => { const x = x0 + u * CELL, z = z0 + v * CELL; return [bend(x, floorY(x, z), z, fk), [x * uvf, z * uvf], ao(u, v) * mottle(x, 0, z)]; }, true);
+    if (look.ceil) patch(look.ceil(t, cx, cz), x0, z0, n, n, (u, v) => { const x = x0 + u * CELL, z = z0 + v * CELL; return [bend(x, roofY(x, z), z, 1), [x * .45, z * .45], ao(u, v) * .72 * mottle(x, 9, z)]; }, false);
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (canStand(tile(cx + dx, cz + dz))) continue; const ex = x0 + (dx > 0 ? CELL : 0), ez = z0 + (dz > 0 ? CELL : 0), bands = look.wall(t, cx, cz, dx, dz);
+      for (const [mat, a, b, uv = .5, shade = 1] of bands) { // a, b: from and to, in metres; below zero counts from the roof
+        const nv = Math.max(1, Math.round((amp ? 7 : 2) * (b >= 90 ? 1 : 1))); patch(mat, x0, z0, n, nv, (s, v) => { const x = dx ? ex : x0 + s * CELL, z = dz ? ez : z0 + s * CELL, f = floorY(x, z), r = roofY(x, z), y = f + (b >= 90 ? a + (r - f - a) * v : a + (b - a) * v), k = (y - f) / (r - f), foot = Math.min(1, .5 + (y - f) * .9), top = look.ceil ? Math.min(1, .62 + (r - y) * .5) : 1; return [bend(x, y, z, fk + (1 - fk) * k), [(dx ? z : x) * uv, y * uv], foot * top * shade * mottle(x, y, z)]; }, dx < 0 || dz > 0);
+      }
+    }
+  }
+  const P = v => Math.round(v * 500); for (const b of bins.values()) { // smooth across every seam, whatever mesh the neighbour is in
+    b.n = new Float32Array(b.p.length); for (let i = 0; i < b.i.length; i += 3) { const [A, B, C] = [b.i[i] * 3, b.i[i + 1] * 3, b.i[i + 2] * 3], p = b.p, ux = p[B] - p[A], uy = p[B + 1] - p[A + 1], uz = p[B + 2] - p[A + 2], vx = p[C] - p[A], vy = p[C + 1] - p[A + 1], vz = p[C + 2] - p[A + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; for (const k of [A, B, C]) { b.n[k] += nx; b.n[k + 1] += ny; b.n[k + 2] += nz; } }
+    if (amp) for (let i = 0; i < b.p.length; i += 3) { const k = P(b.p[i]) + ',' + P(b.p[i + 1]) + ',' + P(b.p[i + 2]), a = all.get(k); a ? (a[0] += b.n[i], a[1] += b.n[i + 1], a[2] += b.n[i + 2]) : all.set(k, [b.n[i], b.n[i + 1], b.n[i + 2]]); }
+  }
+  for (const b of bins.values()) { for (let i = 0; i < b.p.length; i += 3) { const a = amp ? all.get(P(b.p[i]) + ',' + P(b.p[i + 1]) + ',' + P(b.p[i + 2])) : [b.n[i], b.n[i + 1], b.n[i + 2]], l = Math.hypot(...a) || 1; b.n[i] = a[0] / l; b.n[i + 1] = a[1] / l; b.n[i + 2] = a[2] / l; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3)); g.setIndex(b.i); const o = new THREE.Mesh(g, b.m); o.receiveShadow = true; o.castShadow = !look.noCast; o.matrixAutoUpdate = false; root.add(o); }
+}
+
+const deaf = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : k === Symbol.iterator ? function* () {} : deaf, set: () => true, apply: () => deaf });
+export const NOTHING = deaf;
+const flare = () => { const g = new THREE.Group(), a = new THREE.Mesh(new THREE.CylinderGeometry(.021, .021, .24, 12).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x8f1c12, roughness: .55, emissive: 0x330805 })), b = new THREE.Mesh(new THREE.CylinderGeometry(.024, .024, .05, 12).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb9b2a0, roughness: .5 })); a.position.y = b.position.y = .03; b.position.x = .11; g.add(a, b); return g; };
+
+export function buildTwo(stage, M, T, make) {
+  const root = new THREE.Group(), B = new Batch(), look = make(M, T), lamps = [], doors = [], sway = [], MM = { ...M, ...look.mats }; stage.add(root); U.uNoise.value = T.noise; U.uWater.value = -.16;
+  { const px = new Uint8Array(W * H * 4); for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const t = tile(x, z), k = (z * W + x) * 4, f = floorY((x + .5) * CELL, (z + .5) * CELL); px[k] = DEF.open ? 0 : 255; px[k + 1] = t === '~' ? 255 : look.damp ?? 90; px[k + 2] = canStand(t) ? 255 : 0; px[k + 3] = Math.round(Math.min(1, Math.max(0, f) / 5) * 255); } const mt = new THREE.DataTexture(px, W, H); mt.magFilter = mt.minFilter = THREE.LinearFilter; mt.needsUpdate = true; U.uMap.value = mt; U.uMapSize.value.set(W * CELL, H * CELL); }
+  shell(root, look); const c = { root, B, lamps, doors, sway, M: MM, T, frame, stage };
+  const water = [...Array(H * W).keys()].filter(i => tile(i % W, Math.floor(i / W)) === '~'); if (water.length) { const g = []; for (const i of water) { const x = (i % W + .5) * CELL, z = (Math.floor(i / W) + .5) * CELL; g.push([x, z]); } const geo = new THREE.BufferGeometry(), p = [], nn = [], uv = [], ix = []; g.forEach(([x, z], k) => { for (const [a, b] of [[-1.15, -1.15], [1.15, -1.15], [1.15, 1.15], [-1.15, 1.15]]) { p.push(x + a, -.16, z + b); nn.push(0, 1, 0); uv.push(a, b); } ix.push(k * 4, k * 4 + 2, k * 4 + 1, k * 4, k * 4 + 3, k * 4 + 2); }); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(ix); const w = new THREE.Mesh(geo, M.water); w.renderOrder = 2; root.add(w); }
+  for (const d of DOORS) look.door?.(c, d, floorY(d.x, d.z), roofY(d.x, d.z));
+  const spots = STATIONS.map((s, k) => look.station(c, s, k, frame(s.x, s.z, s.dx || 0, s.dz ?? 1, floorY(s.x, s.z)))), fires = FIRES.map(s => look.brazier(c, s, frame(s.x, s.z, 0, 1, floorY(s.x, s.z)))), fin = FIN ? look.fin(c, FIN, frame(FIN.x, FIN.z, FIN.dx || 0, FIN.dz || (FIN.dx ? 0 : 1), floorY(FIN.x, FIN.z))) : null, exit = look.exit(c, EXIT, frame(EXIT.x + (EXIT.dx || 0) * .34, EXIT.z + (EXIT.dz || 0) * .34, EXIT.dx || 0, EXIT.dz || (EXIT.dx ? 0 : 1), floorY(EXIT.x, EXIT.z)));
+  buildHides(B, (x, z, a, b) => frame(x, z, a, b), HIDES); look.dress(c); void BLOCKS;
+  for (const s of SPOTS) { const y = floorY(s.x, s.z), F = frame(s.x, s.z, Math.sin(s.ry), Math.cos(s.ry), y); s.y = y + (look.stand ? look.stand(c, s, F) : .33); if (!look.stand) { F.box(B, 'dry', 0, .3, 0, .5, .035, .34, { grain: 'x', c: .55 }); for (const [a, b] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) F.box(B, 'dry', a * .21, .14, b * .13, .035, .28, .035, { c: .5 }); } }
+  B.build(MM, root); root.updateMatrixWorld(true);
+  for (const l of lamps) if (l.candle) { const o = new THREE.Mesh(new THREE.SphereGeometry(.022, 8, 8).scale(1, 2.1, 1), new THREE.MeshBasicMaterial({ color: 0xffb060 })), g = glow(0xff8a3a, .55, .4), w = new THREE.Mesh(new THREE.CylinderGeometry(.017, .021, .12, 8), new THREE.MeshStandardMaterial({ color: 0x9c8f76, roughness: .6, emissive: 0x3a1c08 })); o.position.set(l.x, l.y - .06, l.z); g.position.copy(o.position); w.position.set(l.x, l.y - .16, l.z); const k = new THREE.Group(); k.add(o, g, w); root.add(k); }
+  const item = i => { const s = SPOTS[i], g = s.set === 5 ? flare() : look.part(s.set); g.position.set(s.x, s.y, s.z); g.rotation.y = s.ry + (rnd(i, 3) - .5) * .5; const h = glow(s.set === 5 ? 0xff6a4a : 0xffd9a0, .7, .18); h.position.y = .12; g.add(h); return g; };
+  const real = { root, lamps, doors, sway, trees: [], reeds: [], sign: { say() {} }, item, part: k => look.part(k), look, spots, fires, fin, exit, ch: 2 };
+  return new Proxy(real, { get: (o, k) => k in o ? o[k] : typeof k === 'symbol' ? undefined : NOTHING, set: (o, k, v) => (o[k] = v, true) });
+}
+/** Two leaves that slide apart when somebody comes near. leaf(): one of them, a metre wide, its foot at zero. */
+export function sliding(c, d, y, leaf) { const g = new THREE.Group(), a = leaf(), b = leaf(); g.position.set(d.x, y, d.z); g.rotation.y = Math.atan2(d.dx, d.dz); a.position.x = -.5; b.position.x = .5; b.position.z = -.045; g.add(a, b); c.root.add(g); c.doors.push({ x: d.x, z: d.z, a, b, open: 0, want: 0 }); return g; }
+/** Poured concrete, one form wide: the grain of the boards, tie holes, and where it has wept. Tiles. */
+export const concrete = () => { const t = picture(512, 512, (g, w, h) => { g.fillStyle = '#8d8f8a'; g.fillRect(0, 0, w, h); for (let i = 0; i < 5200; i++) { const v = rnd(i, 3); g.fillStyle = v < .5 ? `rgba(40,42,40,${rnd(i, 4) * .10})` : `rgba(225,225,214,${rnd(i, 4) * .09})`; const r = 1 + rnd(i, 5) ** 4 * 26, x = rnd(i) * w, y = rnd(i, 2) * h; for (const a of [0, w, -w]) { g.beginPath(); g.ellipse(x + a, y, r, r * .7, 0, 0, 7); g.fill(); } } for (let y = 0; y < h; y += 64) { g.fillStyle = 'rgba(20,20,18,.34)'; g.fillRect(0, y, w, 2); g.fillStyle = 'rgba(235,235,225,.16)'; g.fillRect(0, y + 2, w, 1.5); } for (const [x, y] of [[96, 96], [352, 96], [96, 352], [352, 352]]) { g.fillStyle = '#2a2b28'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.fillStyle = 'rgba(35,30,24,.28)'; g.fillRect(x - 3, y, 6, 110); } for (let i = 0; i < 26; i++) { const x = rnd(i, 7) * w, y = rnd(i, 8) * h, l = 40 + rnd(i, 9) * 200, q = g.createLinearGradient(0, y, 0, y + l); q.addColorStop(0, `rgba(48,40,28,${.12 + rnd(i, 1) * .24})`); q.addColorStop(1, 'rgba(48,40,28,0)'); g.fillStyle = q; g.fillRect(x, y, 3 + rnd(i, 6) * 13, l); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+export const mesh = (M, fill) => { const b = new Batch(), g = new THREE.Group(); fill(b); b.build(M, g); g.traverse(o => { o.matrixAutoUpdate = true; }); return g; };
+export { tileAt };
