@@ -1,13 +1,15 @@
 // Authoritative rules. The server runs one Sim per room; solo play runs one in the browser.
 import {
   CELL, START, GATE_X, GATE_Z, SEALS_NEEDED, OFUDA_CELLS, ofudaPose, walkCells, centre,
-  tileAt, canStand, resolve, lineOfSight, findPath, HIDES, useChapter,
+  tileAt, canStand, resolve, lineOfSight, findPath, HIDES, useChapter, setTurn,
 } from './map.js';
 
 import { LINES } from './voice.js';
 import { hiding, freshHide } from './hide.js';
 import { tellTales } from './tale.js';
+import { both } from './say.js';
 import { flood } from './flood.js';
+import { theatre } from './theatre.js';
 
 export const RULES = {
   walk: 2.5, sprint: 4.3, radius: 0.32, reach: 1.9,
@@ -22,7 +24,7 @@ const r2 = v => Math.round(v * 100) / 100;
 
 export class Sim {
   constructor({ solo = false, seed = (Math.random() * 2 ** 32) >>> 0, chapter = 1, last = null, intro = 0 } = {}) {
-    this.ch = chapter; useChapter(chapter);
+    this.ch = chapter; useChapter(chapter); if (chapter === 3) this.stage = this.freshStage(); setTurn(0);
     this.solo = solo; this.rng = seed; this.t = 0; this.phase = 'play';
     this.players = new Map(); this.events = [];
     this.quiet = 0; this.last = {}; // seconds until she may speak again, and what she said last
@@ -32,6 +34,8 @@ export class Sim {
     this.ghost = { x: 24, z: 28, yaw: 0, mode: 'dormant', timer: RULES.graceSeconds, target: null, path: [], repath: 0, notice: 0, calm: 0, lost: 0, lonely: 0 };
     this.startTale(intro, seed, this.ofuda);
   }
+  /** Make the shared map this match's own, with its scenery the way it stands here. */
+  enter() { useChapter(this.ch); setTurn(this.stage?.turn); }
   rand() { // mulberry32
     let t = this.rng = (this.rng + 0x6D2B79F5) >>> 0;
     t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61);
@@ -41,7 +45,7 @@ export class Sim {
   drain() { const e = this.events; this.events = []; return e; }
   /** Somewhere nobody is, away from the others, and not where one lay in the match before. */
   placeOfuda() {
-    const used = [...this.ofuda.map(o => o.i), ...(this.relic && !this.relic.by ? [this.relic.i] : [])], old = this.last4?.it || [], kinds = this.ch === 2 ? used.map(i => i % 4) : [], all = OFUDA_CELLS.map((_, i) => i).filter(i => !used.includes(i)), fresh = all.filter(i => !old.includes(i) && !kinds.includes(i % 4)), pick = fresh.length ? fresh : all;
+    const used = [...this.ofuda.map(o => o.i), ...(this.relic && !this.relic.by ? [this.relic.i] : [])], old = this.last4?.it || [], kinds = this.ch === 2 ? used.map(i => i % 4) : [], all = OFUDA_CELLS.map((_, i) => i).filter(i => !used.includes(i)), fresh = all.filter(i => !old.includes(i) && !kinds.includes(i % 4)), front = i => OFUDA_CELLS[i][1] < 14, half = this.ch === 3 ? fresh.filter(i => front(i) === (this.ofuda.filter(o => front(o.i)).length < 2)) : fresh, pick = half.length ? half : fresh.length ? fresh : all; // the theatre has two halves, and there is something in both
     let best = pick[0], score = -1;
     for (let k = 0; k < 3; k++) { // the best of a few random draws keeps them spread out
       const i = pick[Math.floor(this.rand() * pick.length)], p = ofudaPose(i), s = Math.min(14, ...this.ofuda.map(o => dist(o, p)), ...[...this.players.values()].map(q => dist(q, p)));
@@ -52,7 +56,7 @@ export class Sim {
 
   // ---- players ----
   addPlayer(id, name, slot) {
-    useChapter(this.ch);
+    this.enter();
     const x = START.x - 1.8 + slot * 1.2;
     this.players.set(id, {
       id, name, slot, x, z: START.z, yaw: 0, pitch: 0, lantern: true, sprint: false, moving: false, hold: false,
@@ -60,7 +64,7 @@ export class Sim {
     });
   }
   removePlayer(id) {
-    useChapter(this.ch);
+    this.enter();
     this.players.delete(id);
     if (this.ghost.target === id) this.calmDown();
   }
@@ -68,7 +72,7 @@ export class Sim {
 
   /** Clients predict their own movement; the sim only accepts steps a body could have made. */
   input(id, m) {
-    useChapter(this.ch);
+    this.enter();
     const p = this.players.get(id);
     if (!p || ![m.x, m.z, m.yaw, m.pitch].every(Number.isFinite)) return;
     p.yaw = wrap(m.yaw); p.pitch = clamp(m.pitch, -1.5, 1.5);
@@ -86,7 +90,7 @@ export class Sim {
   }
 
   act(id, type, arg) {
-    useChapter(this.ch);
+    this.enter();
     const p = this.players.get(id);
     if (!p || this.phase !== 'play') return; if (type === 'skip') return this.skip(id); if (this.intro > 0) return;
     if (type === 'ping') { if (PINGS.includes(arg) && p.state !== 'taken') this.emit('ping', { id, kind: arg, x: p.x, z: p.z }); return; }
@@ -102,7 +106,7 @@ export class Sim {
       this.held++; p.dread = Math.max(0, p.dread - 12);
       this.emit('pickup', { id: p.id, i: o.i, x: o.x, z: o.z, held: this.held }); if (this.ghost.mode !== 'hunt') this.speak('mind', { id: p.id, wait: 1.4 });
       if (this.ghost.mode === 'dormant') this.ghost.timer = Math.min(this.ghost.timer, 6);
-    } else if ((this.ch === 2 ? this.atAltar(p) : Math.abs(p.x - GATE_X) < 4 && p.z < GATE_Z + 3) && this.held > 0 && !this.gateOpen) {
+    } else if ((this.ch === 3 ? this.atCandles(p) : this.ch === 2 ? this.atAltar(p) : Math.abs(p.x - GATE_X) < 4 && p.z < GATE_Z + 3) && this.held > 0 && !this.gateOpen) {
       this.seals += this.held; this.held = 0;
       this.emit('seal', { id: p.id, seals: this.seals });
       if (this.seals >= SEALS_NEEDED) { this.gateOpen = true; this.emit('gate'); this.speak('gate', { wait: 1.2, over: true }); } else this.speak('seal', { wait: 1.5 });
@@ -111,8 +115,8 @@ export class Sim {
   near(p, r) { const m = this.ghost.mode; return m !== 'dormant' && m !== 'banished' && dist(this.ghost, p) < r; }
   burn(p) {
     if (this.ch === 2) return this.emit('tell', { id: p.id, msg: 'These will not burn by your hand. Only the shrine fire can take them.' });
-    if (this.held < 1) return this.emit('tell', { id: p.id, msg: 'You carry no ofuda to burn.' });
-    if (!this.near(p, RULES.wardRange)) return this.emit('tell', { id: p.id, msg: 'She is not close enough. Do not waste it.' });
+    if (this.held < 1) return this.emit('tell', { id: p.id, msg: this.ch === 3 ? both('You carry no candle to hold up to her.', '彼女にかざす蝋燭を、持っていない。') : 'You carry no ofuda to burn.' });
+    if (!this.near(p, RULES.wardRange)) return this.emit('tell', { id: p.id, msg: this.ch === 3 ? both('She is not close enough. Do not waste it.', 'まだ遠い。無駄にしないで。') : 'She is not close enough. Do not waste it.' });
     this.held--; this.placeOfuda();
     this.emit('burn', { id: p.id, x: p.x, z: p.z }); this.speak('ward', { wait: .5, over: true });
     this.banish(RULES.wardSeconds);
@@ -152,14 +156,14 @@ export class Sim {
 
   /** She says something fitting. Everyone hears the same words, from where she stands. */
   speak(kind, { id = null, wait = 0, over = false } = {}) {
-    if (this.quiet > 0 && !over) return; let only = -1; if (kind === 'ward0') { kind = 'ward'; only = LINES.findIndex(l => l[0] === 'ward'); } if (this.ch === 2 && kind === 'ward') only = LINES.findIndex(l => l[0] === 'ward'); /* the other one is about paper */ const all = LINES.map((l, i) => i).filter(i => LINES[i][0] === kind), pick = all.length > 1 ? all.filter(i => i !== this.last[kind]) : all, i = only >= 0 ? only : pick[Math.floor(this.rand() * pick.length)];
+    if (this.quiet > 0 && !over) return; let only = -1; if (kind === 'ward0') { kind = 'ward'; only = LINES.findIndex(l => l[0] === 'ward'); } if (this.ch > 1 && kind === 'ward') only = LINES.findIndex(l => l[0] === 'ward'); /* the other one is about paper */ const all = LINES.map((l, i) => i).filter(i => LINES[i][0] === kind), pick = all.length > 1 ? all.filter(i => i !== this.last[kind]) : all, i = only >= 0 ? only : pick[Math.floor(this.rand() * pick.length)];
     this.last[kind] = i; this.quiet = LINES[i][3] + wait + 3.5; this.emit('voice', { i, kind, id, wait, x: this.ghost.x, z: this.ghost.z });
   }
 
   // ---- step ----
   tick(dt) {
-    if (this.phase !== 'play') return; useChapter(this.ch); if (this.opening(dt)) return;
-    this.t += dt; this.quiet = Math.max(0, this.quiet - dt); if (this.ch === 2) this.tickFlood(dt);
+    if (this.phase !== 'play') return; this.enter(); if (this.opening(dt)) return;
+    this.t += dt; this.quiet = Math.max(0, this.quiet - dt); if (this.ch === 2) this.tickFlood(dt); if (this.ch === 3) this.tickStage(dt);
     for (const p of this.players.values()) this.tickPlayer(p, dt);
     this.tickGhost(dt);
     const alive = [...this.players.values()].filter(p => p.state !== 'taken'), up = alive.filter(p => p.state === 'up');
@@ -239,7 +243,7 @@ export class Sim {
     const c = [];
     for (const [cx, cz] of walkCells) {
       const how = this.ch === 2 ? this.comesFrom(cx, cz) : null; if (this.ch === 2 && !how) continue;
-      const q = centre(cx, cz), d = dist(q, p); q.how = how;
+      const q = centre(cx, cz), d = dist(q, p); q.how = this.ch === 3 && this.lifts(cx, cz) ? 'lift' : how;
       if (d < a || d > b || this.up().some(o => dist(o, q) < a)) continue;
       if (seen && (!lineOfSight(p.x, p.z, q.x, q.z) || this.facing(p, q) > .6)) continue;
       c.push(q);
@@ -340,7 +344,7 @@ export class Sim {
   snapshot() {
     const g = this.ghost, hid = g.mode === 'dormant' || g.mode === 'banished';
     return {
-      ch: this.ch, ...this.taleState(), ...(this.ch === 2 ? this.floodState() : null), t: r2(this.t), ph: this.phase, held: this.held, seals: this.seals, open: this.gateOpen,
+      ch: this.ch, ...this.taleState(), ...(this.ch === 2 ? this.floodState() : this.ch === 3 ? this.stageState() : null), t: r2(this.t), ph: this.phase, held: this.held, seals: this.seals, open: this.gateOpen,
       of: this.ofuda.map(o => o.i),
       g: hid ? null : { x: r2(g.x), z: r2(g.z), yaw: r2(g.yaw), m: g.mode === 'search' && g.here ? 'listen' : g.mode, tg: g.target },
       p: [...this.players.values()].map(p => ({
@@ -350,5 +354,5 @@ export class Sim {
     };
   }
 }
-Object.assign(Sim.prototype, hiding, flood); Object.defineProperty(Sim.prototype, 'HIDES', { get: () => HIDES });
+Object.assign(Sim.prototype, hiding, flood, theatre); Object.defineProperty(Sim.prototype, 'HIDES', { get: () => HIDES });
 tellTales(Sim.prototype);

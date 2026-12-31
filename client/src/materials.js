@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 
 export const U = { // uniforms shared by every custom shader
+  uRoof: { value: 3.2 }, // how high the roofs of this chapter stand: no rain below that, indoors
   uTime: { value: 0 }, uNoise: { value: null }, uMap: { value: null }, uMapSize: { value: new THREE.Vector2() }, uFine: { value: 1 }, uWater: { value: -1.1 },
   uDrop: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -99, 0)) }, // the last eight footfalls in water: x, z, when, how hard
 };

@@ -52,7 +52,7 @@ export function makeWisps(scene, spots) {
 }
 
 // ---- particles: positions live entirely in the vertex shader ----
-const ROOF = 'uniform sampler2D uMap; uniform vec2 uMapSize; float roof(vec3 p){ return p.y<3.2?texture2D(uMap,p.xz/uMapSize).r:0.; }';
+const ROOF = 'uniform sampler2D uMap; uniform vec2 uMapSize; uniform float uRoof; float roof(vec3 p){ return p.y<uRoof?texture2D(uMap,p.xz/uMapSize).r:0.; }';
 const seeds = (n, k) => { const a = new Float32Array(n * k); for (let i = 0; i < a.length; i++) a[i] = Math.random(); return a; };
 export const pointsMat = (vs, fs, extra = {}, add = true) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { ...U, ...L, uPx: PX, ...extra }, vertexShader: `attribute vec4 seed; uniform float uTime,uPx,uWater; uniform vec3 uCam; varying vec4 vC; ${LIGHT_GLSL} ${ROOF} ${vs}`, fragmentShader: `varying vec4 vC; uniform float uTime; ${fs}` });
 const PX = { value: 1 };

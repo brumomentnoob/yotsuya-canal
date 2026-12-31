@@ -18,6 +18,8 @@ import { Cutscene } from './cutscene.js';
 import { Sight } from './sight.js';
 import { Lead } from './lead.js';
 import { MiniMap } from './minimap.js';
+import { buildTheatre } from './playhouse.js';
+import { both, pick } from '../../shared/say.js';
 import * as PLAN from '../../shared/map.js';
 import { INTRO } from '../../shared/tale.js';
 import { makeKeepsake } from './keepsake.js';
@@ -28,7 +30,7 @@ import { Input, isTouch } from './input.js';
 import { LocalSession, RemoteSession, Voice } from './net.js';
 import { LINES } from '../../shared/voice.js';
 import { RULES } from '../../shared/sim.js';
-import { floorY, resolve, tileAt, ofudaPose, SEALS_NEEDED, GATE_X, GATE_Z, DOORS, canStand, HIDES, lineOfSight, useChapter, BRAZIERS, BELL, ALTAR, WELL } from '../../shared/map.js';
+import { floorY, resolve, tileAt, ofudaPose, SEALS_NEEDED, GATE_X, GATE_Z, DOORS, canStand, HIDES, lineOfSight, useChapter, BRAZIERS, BELL, ALTAR, WELL, setTurn } from '../../shared/map.js';
 
 const $ = id => document.getElementById(id), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -46,11 +48,11 @@ const TIERS = {
   low: { pr: .8, msaa: 0, vol: 0, lamp: 256, lampEvery: 0, pool: 1, mist: 1, parts: .2, bounce: false },
 }, ORDER = ['high', 'medium', 'mobile', 'low'];
 let auto = store.get('auto2', isTouch() || (navigator.hardwareConcurrency || 8) < 4 ? 'mobile' : 'medium'), resScale = store.get('res2', 1); if (!TIERS[auto]) auto = 'mobile';
-const quality = () => opt.q === 'auto' ? auto : TIERS[opt.q] ? opt.q : 'mobile', LITE = { ...TIERS.mobile, lamp: 192, mist: 2 }, LITER = { ...TIERS.low, mist: 1 }, tier = () => world?.ch === 2 && !TIERS[quality()].vol ? (quality() === 'low' ? LITER : LITE) : TIERS[quality()];
+const quality = () => opt.q === 'auto' ? auto : TIERS[opt.q] ? opt.q : 'mobile', LITE = { ...TIERS.mobile, lamp: 192, mist: 2 }, LITER = { ...TIERS.low, mist: 1 }, tier = () => world?.ch > 1 && !TIERS[quality()].vol ? (quality() === 'low' ? LITER : LITE) : TIERS[quality()];
 
 // ---------- engine ----------
 let canvas = $('view'); const sound = new Sound();
-let stage = null, chap = store.get('ch', 1) === 2 ? 2 : 1, hemi, wisps, emergeT = 0, emergeY = 0, tollT = 99, burstAt = null, bounceLight, renderer, scene, cam, post, world, T, M, ghost, hands, parts, mist, input, lamp, moon, pool = [], mates = new Map(), net = null, remote = null;
+let stage = null, chap = [2, 3].includes(store.get('ch', 1)) ? store.get('ch', 1) : 1, hemi, wisps, emergeT = 0, emergeY = 0, tollT = 99, burstAt = null, bounceLight, renderer, scene, cam, post, world, T, M, ghost, hands, parts, mist, input, lamp, moon, pool = [], mates = new Map(), net = null, remote = null;
 const ofuda = new Map();
 const me = { x: 24, z: 33, y: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, stamina: 1, winded: false, lantern: true, bob: 0, speed: 0, dread: 0, state: 'up', step: 0, roll: 0, fall: 0, hide: -1, hideT: 0, air: 1 };
 const fx = { dread: 0, near: 0, glitch: 0, blur: 1, trail: 0, flash: 0, eye: 1 };
@@ -79,7 +81,7 @@ const tell = (k, t) => { $('loadBar').style.width = $('veilBar').style.width = M
 async function boot() {
   renderer = await openRenderer(); canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); renderer.setAnimationLoop(null); input?.setActive(false); document.body.classList.remove('play'); $('hud').hidden = $('touch').hidden = true; show('title'); cannotStart(new Error('The graphics chip dropped the game. Try again to restart it.')); }); renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  mini = new MiniMap(PLAN, { wet: true, marks: ch => ch === 2 ? [{ x: PLAN.GATE_X, z: PLAN.GATE_Z - 2, k: 'torii' }, { ...PLAN.ALTAR, k: 'fire' }, { ...PLAN.BELL, k: 'bell' }, { ...PLAN.WELL, k: 'well' }] : [{ x: PLAN.GATE_X, z: PLAN.GATE_Z, k: 'torii' }, { ...PLAN.WELL, k: 'well' }] }); mini.show(opt.map);
+  mini = new MiniMap(PLAN, { wet: true, moving: () => PLAN.pieces(), marks: ch => ch === 3 ? [{ x: PLAN.GATE_X, z: PLAN.GATE_Z - 2, k: 'exit' }, { ...PLAN.ALTAR, k: 'fire' }] : ch === 2 ? [{ x: PLAN.GATE_X, z: PLAN.GATE_Z - 2, k: 'torii' }, { ...PLAN.ALTAR, k: 'fire' }, { ...PLAN.BELL, k: 'bell' }, { ...PLAN.WELL, k: 'well' }] : [{ x: PLAN.GATE_X, z: PLAN.GATE_Z, k: 'torii' }, { ...PLAN.WELL, k: 'well' }] }); mini.show(opt.map);
   input = new Input(canvas, { use: () => me.state === 'taken' ? spect++ : net?.act('use'), burn: () => net?.act('burn'), lamp: toggleLamp, ping: k => net?.act('ping', k), pause: () => mode === 'play' && pause(), talk, mode: touchUI });
   input.sens = opt.look; sound.vol = opt.vol; ui(); drawChapters(chap); touchUI(input.touch); $('entry').hidden = false; mode = 'title'; tell(.03, 'Lighting the lantern'); findServer(); performance.mark('menu'); await breathe();
   const figures = import('./actors.js'), light = ['mobile', 'low'].includes(quality()), sculpt = figures.then(A => A.loadHands([light ? '2/1' : '1/1', '0/1'])); let k = .05; T = makeTextures(['high', 'medium'].includes(quality()) ? 512 : 256); const pictures = T.need(chap, d => tell(k += d * .35)); M = makeMaterials(T); U.uNoise.value = T.noise;
@@ -115,22 +117,23 @@ async function raise(ch) {
   try { while (world.ch !== wish) { const c = wish; await T.need(c, d => tell(.05 + d)); setWorld(c); tell(.5); await breathe(); await shaders(q => tell(.5 + q * .5)); warmUp(); } } finally { built = true; lastT = performance.now(); } ready();
 }
 /** Where the title screen looks, per chapter: camera, turn (tall screens, wide screens), and where she stands. */
-const TITLE = { 1: { x: 24, y: .55, z: 35.6, p: [-.09, 0], w: [.05, .2], her: [24.35, 28.75, .12], near: [24, 34] }, 2: { x: 21.7, y: 1.05, z: 25.8, p: [-.1, 0], w: [.02, .2], her: [21.95, 19.9, .08], near: [21.8, 26] } };
+const TITLE = { 1: { x: 24, y: .55, z: 35.6, p: [-.09, 0], w: [.05, .2], her: [24.35, 28.75, .12], near: [24, 34] }, 2: { x: 21.7, y: 1.05, z: 25.8, p: [-.1, 0], w: [.02, .2], her: [21.95, 19.9, .08], near: [21.8, 26] }, 3: { x: 34.9, y: 1.62, z: 25.4, p: [-.06, .06], w: [.02, .3], her: [34.95, 19.3, .05], near: [34.9, 25.6] } };
 /** Take down one chapter's scenery, put up the other's. Only one is ever in memory. */
 function setWorld(ch) {
   if (world?.ch === ch) return; if (stage) { for (const o of ofuda.values()) scene.remove(o); ofuda.clear(); freeStage(stage, M, T, [T.noise]); renderer.renderLists.dispose(); U.uMap.value?.dispose(); }
-  useChapter(ch); stage = newStage(scene); const two = ch === 2; world = two ? buildManor(stage, M, T) : buildWorld(stage, M, T); world.ch = ch; sight = new Sight({ W: PLAN.W, H: PLAN.H, cell: 2, top: (x, z) => PLAN.tile(x, z) === '#' ? 2.5 : null, inside: (x, z) => 'rd'.includes(PLAN.tile(x, z)) || (PLAN.chapter === 2 && PLAN.tile(x, z) === ',' && z > 13 && z < 25) }); setTimeout(() => sight.take(stage), 0); U.uWater.value = two ? .07 : -1.1;
-  mist = makeMist(stage, 5); if (two) mist.float(.07);
-  makeWisps(stage, two ? [...DOORS.map((d, i) => [d.x + d.dx * .8, .1, d.z + d.dz * .8, i * .13]), [21, 0, 22, .2], [24, 0, 11, .5], [24, 0, 7.6, .7], [12, 0, 39, .9], [30, 0, 39, .33], [21, 0, 31, .6], [35, .1, 57, .15], [38, 0, 45, .8], [10, 0, 15, .42]] : [...DOORS.map((d, i) => [d.x + d.dx * .8, .2, d.z + d.dz * .8, i * .13]), [24, 0, 9, .2], [17, 0, 58, .5], [5, 0, 15, .7], [31, 0, 33, .9], [43, 0, 37, .33], [24, -.9, 22, .6], [21, -.9, 38, .15], [17, -.9, 47, .8], [24, 0, 5, .42]]);
-  parts = makeParticles(stage, two ? [[35, 1.3, 57], [34, .8, 58.4], [36.4, 1.7, 56], [35.4, 2.2, 57.6], [19, .7, 15], [28, .9, 9], [14, 1, 22]] : [[24, .6, 20], [18, .5, 46], [37, 1.4, 22], [22, .4, 38], [40, 1.3, 40], [6, 1.5, 28], [24, 2, 4]]);
+  useChapter(ch); stage = newStage(scene); const two = ch === 2, three = ch === 3; world = three ? buildTheatre(stage, M, T) : two ? buildManor(stage, M, T) : buildWorld(stage, M, T); world.ch = ch; sight = new Sight({ W: PLAN.W, H: PLAN.H, cell: 2, top: (x, z) => PLAN.tile(x, z) === '#' ? 2.5 : null, inside: (x, z) => 'rd'.includes(PLAN.tile(x, z)) || (PLAN.chapter === 3 && 'hns'.includes(PLAN.tile(x, z))) || (PLAN.chapter === 2 && PLAN.tile(x, z) === ',' && z > 13 && z < 25) }); setTimeout(() => sight.take(stage), 0); U.uRoof.value = three ? 7.4 : 3.2; U.uWater.value = two ? .07 : three ? -3 : -1.1;
+  mist = makeMist(stage, 5); if (two) mist.float(.07); if (three) mist.float(-.12);
+  makeWisps(stage, three ? [[14, .1, 17, .2], [22, .1, 22, .5], [29, .1, 15, .7], [34.8, .6, 21, .9], [12, .6, 35, .33], [24, .6, 35, .6], [37, .6, 35, .15], [5, -1.1, 36, .8], [43, -1.1, 36, .42], [24, 0, 59.5, .1], [13, .3, 45, .55]] : two ? [...DOORS.map((d, i) => [d.x + d.dx * .8, .1, d.z + d.dz * .8, i * .13]), [21, 0, 22, .2], [24, 0, 11, .5], [24, 0, 7.6, .7], [12, 0, 39, .9], [30, 0, 39, .33], [21, 0, 31, .6], [35, .1, 57, .15], [38, 0, 45, .8], [10, 0, 15, .42]] : [...DOORS.map((d, i) => [d.x + d.dx * .8, .2, d.z + d.dz * .8, i * .13]), [24, 0, 9, .2], [17, 0, 58, .5], [5, 0, 15, .7], [31, 0, 33, .9], [43, 0, 37, .33], [24, -.9, 22, .6], [21, -.9, 38, .15], [17, -.9, 47, .8], [24, 0, 5, .42]]);
+  parts = makeParticles(stage, three ? [[24, 1.7, 33], [14, 1.6, 20], [30, 1.5, 24], [35, 1.8, 15], [5, .1, 38], [24, 1.6, 8], [43, .1, 35]] : two ? [[35, 1.3, 57], [34, .8, 58.4], [36.4, 1.7, 56], [35.4, 2.2, 57.6], [19, .7, 15], [28, .9, 9], [14, 1, 22]] : [[24, .6, 20], [18, .5, 46], [37, 1.4, 22], [22, .4, 38], [40, 1.3, 40], [6, 1.5, 28], [24, 2, 4]]);
   moon.color.setHex(two ? 0x8d9cff : 0xa9cde0); moon.intensity = two ? 1.75 : 2.2; hemi.color.setHex(two ? 0x3f4f8a : 0x4a6b7d); hemi.groundColor.setHex(two ? 0x1d1a18 : 0x1a201c); hemi.intensity = two ? 1.05 : 1.25; scene.fog.density = two ? .038 : .043; $('seals').textContent = ''; $('fires').hidden = !two; document.body.dataset.ch = ch;
   const t = TITLE[ch]; if (mode === 'title' || mode === 'boot') { me.x = t.near[0]; me.z = t.near[1]; } emergeT = 0; burstAt = null; tollT = 99;
+  if (three) { moon.color.setHex(0x9fb2dc); moon.intensity = .5; hemi.color.setHex(0x86705c); hemi.groundColor.setHex(0x2c1d14); hemi.intensity = 3.5; scene.fog.density = .02; }
   if (post) applyQuality();
 }
 /** The same, from a button. */
 function pickWorld(ch, save = true) { chap = ch; if (save) { store.set('ch', ch); drawChapters(ch); } if (mode === 'title') return raise(ch); }
-const CHAP = { 1: 'Five ofuda, one sealed gate, and the canal between you and her.', 2: 'A drowned manor. Four of her heirlooms belong in the shrine fire, and the water is rising.' };
-function drawChapters(ch, open = true) { for (const f of document.querySelectorAll('.chap')) { const lock = f.dataset.room && !open; f.classList.toggle('lock', !!lock); for (const b of f.querySelectorAll('button')) { const on = +b.dataset.ch === ch; b.setAttribute('aria-pressed', on); b.disabled = !!lock; } f.querySelector('p').textContent = CHAP[ch]; } }
+const CHAP = { 1: 'Five ofuda, one sealed gate, and the canal between you and her.', 2: 'A drowned manor. Four of her heirlooms belong in the shrine fire, and the water is rising.', 3: both('A burned theatre, still playing her death. Light five candles on the stage. When the clappers beat, the scenery moves.', '焼けた芝居小屋が、今夜も彼女の死を演じている。舞台に蝋燭を五本ともすこと。柝が鳴ると、道具が動く。') };
+function drawChapters(ch, open = true) { for (const f of document.querySelectorAll('.chap')) { const lock = f.dataset.room && !open; f.classList.toggle('lock', !!lock); for (const b of f.querySelectorAll('button')) { const on = +b.dataset.ch === ch; b.setAttribute('aria-pressed', on); b.disabled = !!lock; } f.querySelector('p').textContent = pick(CHAP[ch]); } }
 /** How many lights there are is fixed for a whole match: one with a shadow (yours), a few without. Friends who come and go borrow from those, because every change in the number of lights rebuilds every shader. */
 let lit = { q: null, n: 0 };
 function setLights(q, n) { lit = { q, n }; lamp.castShadow = !!q.lampEvery; bounceLight.visible = q.bounce; pool.forEach((p, i) => { p.visible = i < q.pool + n; }); }
@@ -142,7 +145,7 @@ function gather(on) { const n = on ? 1 : 0; if (n === crowd) return Promise.reso
 const friend = slot => { const a = A.avatarOf(T, slot); a.drop ||= makeDrop(); return a; };
 function applyQuality() {
   if (!post) return; lightJob++; const q = tier(), hi = !!q.vol; post.configure(q); mist.set(q.mist); parts.scale(q.parts); U.uFine.value = hi ? 1 : 0; setLights(q, crowd);
-  if (lamp.shadow.mapSize.x !== q.lamp) { lamp.shadow.mapSize.set(q.lamp, q.lamp); lamp.shadow.map?.dispose(); lamp.shadow.map = null; } lamp.shadow.autoUpdate = false; lamp.shadow.needsUpdate = moon.shadow.needsUpdate = true; { const s = world.ch === 2 && !hi ? 1024 : 2048; if (moon.shadow.mapSize.x !== s) { moon.shadow.mapSize.set(s, s); moon.shadow.map?.dispose(); moon.shadow.map = null; } } if (ghost?.quality(quality())) getReady(); resize();
+  if (lamp.shadow.mapSize.x !== q.lamp) { lamp.shadow.mapSize.set(q.lamp, q.lamp); lamp.shadow.map?.dispose(); lamp.shadow.map = null; } lamp.shadow.autoUpdate = false; lamp.shadow.needsUpdate = moon.shadow.needsUpdate = true; { const s = world.ch > 1 && !hi ? 1024 : 2048; if (moon.shadow.mapSize.x !== s) { moon.shadow.mapSize.set(s, s); moon.shadow.map?.dispose(); moon.shadow.map = null; } } if (ghost?.quality(quality())) getReady(); resize();
 }
 /** Draw everything once, seen or not, so nothing has to be sent to the graphics chip in the middle of a walk. */
 function warmUp() {
@@ -203,11 +206,11 @@ function startPlay(s) {
   for (const id of [...mates.keys()]) dropMate(id); for (const id of [...ofuda.keys()]) { scene.remove(ofuda.get(id)); ofuda.delete(id); }
   her = null; $('her').classList.remove('on'); lead?.reset(); buf = []; snap = null; scare = 0; beto = null; fx.dread = fx.flash = fx.trail = 0; fx.eye = 0; world.gate.children.forEach(g => { g.rotation.y = 0; }); world.doors.forEach(d => { d.open = d.want = 0; }); ghost.root.visible = false; endT = 0; marks = []; $('marks').textContent = '';
   scares.reset(); me.hide = -1; forgetDeaths(); hands.root.visible = true; places = relicPlaces(); relicI = -1; dropRelic(); outT = 9; me.do = null; me.aid = 0; world.lamps.forEach(HOME_LAMP); world.doors.forEach(d => { d.v = 0; d.slow = false; }); tale.begin(world.ch || 1, s.in); onSnap(s); mode = 'play'; { const p = s.p.find(q => q.id === net.id); Object.assign(start, { x: me.x, z: me.z, g: floorY(me.x, me.z), slot: p?.s || 0 }); if (tale.on) cut.begin(world.ch || 1, start, tale.left); } show(null); $('hud').hidden = false; document.body.classList.add('play'); touchUI(input.touch); input.setActive(true); sound.start(); sound.bell(.5); store.set('name', $('name').value);
-  opener = () => say(s.ch === 2 ? 'Four heirlooms lie on red stands inside the manor. Burn them in the shrine fire, over the water to the north.' : 'Five ofuda are pasted somewhere in these alleys. Bring them to the torii in the north.', 8);
+  opener = () => say(s.ch === 3 ? both('Five candles are standing somewhere in this theatre. Set them along the front of the stage. If she comes close, hold one up to her.', 'この小屋のどこかに、蝋燭が五本ある。舞台の前に立てよう。彼女が近づいたら、一本かざすこと。') : s.ch === 2 ? 'Four heirlooms lie on red stands inside the manor. Burn them in the shrine fire, over the water to the north.' : 'Five ofuda are pasted somewhere in these alleys. Bring them to the torii in the north.', 8);
   if (!tale.on) opener();
 }
 function onSnap(s) {
-  showRelic(s.rl ?? -1);
+  if (s.ch === 3) setTurn(s.tn);   showRelic(s.rl ?? -1);
   s.at = performance.now(); buf.push(s); if (buf.length > 12) buf.shift(); snap = s; const my = s.p.find(p => p.id === net.id); if (my) { if (my.st === 'up' && (me.state !== 'up' || cine)) recover(); /* even if the message itself was lost */ me.state = my.st; me.target = my.d; me.bleed = my.b; me.air = my.a; me.gasping = my.gs; if (my.h < 0 && me.hide >= 0 && me.hideT > 1) me.hide = -1; me.rv = my.rv; me.held = my.k; }
   for (const i of s.of) if (!ofuda.has(i)) { const o = world.item(i); scene.add(o); ofuda.set(i, o); } for (const [i, o] of ofuda) if (!s.of.includes(i)) { scene.remove(o); ofuda.delete(i); }
   for (const p of s.p) if (p.id !== net.id) { if (!mates.has(p.id)) addMate(p); if (p.st === 'up') standUp(p.id); } hud();
@@ -237,22 +240,24 @@ function onEvent(e) {
     case 'search': if (mine && !e.sure) say('She is looking for you.', 2.5); break;
     case 'listen': nailT = .5; if (mine) sound.thump(1); break;
     case 'tell': say(e.msg); break;
-    case 'pickup': if (mine) scares.took(); if (world.ch === 2) { sound.relic(mine ? null : at); say(`${mine ? 'You take' : who + ' takes'} her ${HEIRLOOMS[e.i % 4]}.`); break; } sound.paper(mine ? null : at); say(`${mine ? 'You take' : who + ' takes'} an ofuda.`); break;
+    case 'pickup': if (mine) scares.took(); if (world.ch === 3) { sound.relic(mine ? null : at); say(both(`${mine ? 'You take' : who + ' takes'} a stage candle.`, `${mine ? '' : who + 'が、'}蝋燭を手に取った。`)); break; } if (world.ch === 2) { sound.relic(mine ? null : at); say(`${mine ? 'You take' : who + ' takes'} her ${HEIRLOOMS[e.i % 4]}.`); break; } sound.paper(mine ? null : at); say(`${mine ? 'You take' : who + ' takes'} an ofuda.`); break;
+    case 'clappers': sound.clappers(null, e.s); say(both('The clappers. The scene is about to change.', '柝が鳴る。場が変わる。'), 3.5); break;
+    case 'turn': sound.lift(null); setTimeout(() => { moon.shadow.needsUpdate = true; }, 1500); if ('kAB'.includes(tileAt(me.x, me.z))) shake = Math.max(shake, opt.calm ? .1 : .45); break;
     case 'brazier': sound.flame(mine ? null : at, true); say(e.n >= 4 ? 'All four fires are burning. Ring the temple bell.' : `${e.n} of 4 fires lit around the manor.`, 4); break;
     case 'gutter': say('One of the four fires has gone out.', 3); break;
     case 'toll': tollT = 0; sound.toll({ x: e.x, y: 1.6, z: e.z }); shake = Math.max(shake, .25); say(e.all ? 'The bell answers the fires.' : 'The bell stops her where she stands. Then she will come to see who rang it.', 5); break;
     case 'wellSealed': burnAge = 0; parts.burn.material.uniforms.uCold.value = 1; parts.burn.material.uniforms.uAt.value.set(e.x, 0, e.z); glitchT = .5; say('The well closes over her. It will not hold for ever, but she will be weaker.', 6); break;
-    case 'emerge': emergeT = 1.6; emergeY = e.how === 'water' ? -1.75 : 0; if (Math.hypot(e.x - me.x, e.z - me.z) < 24) { if (e.how === 'water') sound.splash({ x: e.x, y: .1, z: e.z }); else { sound.door({ x: e.x, y: 1, z: e.z }); let b = null; for (const d of world.doors) if (!b || Math.hypot(d.x - e.x, d.z - e.z) < Math.hypot(b.x - e.x, b.z - e.z)) b = d; if (b) b.want = 1; } } break;
+    case 'emerge': emergeT = 1.6; emergeY = e.how === 'water' ? -1.75 : e.how === 'lift' ? -1.4 : 0; if (Math.hypot(e.x - me.x, e.z - me.z) < 24) { if (e.how === 'water') sound.splash({ x: e.x, y: .1, z: e.z }); else if (e.how === 'lift') sound.lift({ x: e.x, y: .5, z: e.z }); else { sound.door({ x: e.x, y: 1, z: e.z }); let b = null; for (const d of world.doors) if (!b || Math.hypot(d.x - e.x, d.z - e.z) < Math.hypot(b.x - e.x, b.z - e.z)) b = d; if (b) b.want = 1; } } break;
     case 'deep': say('The water has reached the lintels of the lower rooms. Do not stay in it.', 6); break;
-    case 'seal': if (world.ch === 2) { sound.fire(mine ? null : at); burnAge = 0; parts.burn.material.uniforms.uCold.value = 0; parts.burn.material.uniforms.uAt.value.set(ALTAR.x, .3, ALTAR.z); say(e.seals >= SEALS_NEEDED ? 'The last of them burns.' : `${e.seals} of ${SEALS_NEEDED} given to the fire.`); break; } sound.bell(.45); say(e.seals >= SEALS_NEEDED ? 'The last seal is set.' : `${e.seals} of ${SEALS_NEEDED} seals set on the gate.`); break;
-    case 'gate': setTimeout(() => { moon.shadow.needsUpdate = true; }, 3500); sound.gateOpen(); if (world.ch === 2) { sound.splash({ x: 24, y: 0, z: 14 }); say('The far gate is open, and the lake is pouring in. Cross the bridge, all of you, now.', 7); break; } say('The torii is open. Everyone through, together.', 6); break;
-    case 'burn': case 'selfward': burnAge = 0; parts.burn.material.uniforms.uCold.value = 0; parts.burn.material.uniforms.uAt.value.set(e.x, floorY(e.x, e.z), e.z); if (Math.hypot(e.x - me.x, e.z - me.z) < 12) fx.flash = opt.calm ? .15 : .55; sound.fire(mine ? null : at); say(e.type === 'burn' ? `${mine ? 'You burn' : who + ' burns'} an ofuda. A new one waits elsewhere.` : 'An ofuda burns itself to ash and she lets go. A new one waits elsewhere.', 5); scare = 0; break;
+    case 'seal': if (world.ch === 3) { sound.flame(mine ? null : at, true); sound.bell(.35); say(e.seals >= SEALS_NEEDED ? both('Five flames. The whole house is watching.', '五つの火。客席じゅうが、こちらを見ている。') : both(`${e.seals} of ${SEALS_NEEDED} candles lit. Another row of seats has filled.`, `${SEALS_NEEDED}本のうち${e.seals}本。客席が、また埋まった。`), 4); break; } if (world.ch === 2) { sound.fire(mine ? null : at); burnAge = 0; parts.burn.material.uniforms.uCold.value = 0; parts.burn.material.uniforms.uAt.value.set(ALTAR.x, .3, ALTAR.z); say(e.seals >= SEALS_NEEDED ? 'The last of them burns.' : `${e.seals} of ${SEALS_NEEDED} given to the fire.`); break; } sound.bell(.45); say(e.seals >= SEALS_NEEDED ? 'The last seal is set.' : `${e.seals} of ${SEALS_NEEDED} seals set on the gate.`); break;
+    case 'gate': setTimeout(() => { moon.shadow.needsUpdate = true; }, 3500); sound.gateOpen(); if (world.ch === 3) { say(both('The street doors are open. Down the flower walk and out, all of you together.', '木戸が開いた。花道を抜けて、全員で外へ。'), 7); break; } if (world.ch === 2) { sound.splash({ x: 24, y: 0, z: 14 }); say('The far gate is open, and the lake is pouring in. Cross the bridge, all of you, now.', 7); break; } say('The torii is open. Everyone through, together.', 6); break;
+    case 'burn': case 'selfward': burnAge = 0; parts.burn.material.uniforms.uCold.value = 0; parts.burn.material.uniforms.uAt.value.set(e.x, floorY(e.x, e.z), e.z); if (Math.hypot(e.x - me.x, e.z - me.z) < 12) fx.flash = opt.calm ? .15 : .55; sound.fire(mine ? null : at); if (world.ch === 3) { scare = 0; say(e.type === 'burn' ? both(`${mine ? 'You hold' : who + ' holds'} the flame up to her face. She turns away. The candle is back somewhere in the building.`, `${mine ? '' : who + 'が'}彼女の顔に火をかざした。彼女は顔をそむけた。蝋燭は、また小屋のどこかへ。`) : both('The candle flares in your hand and she lets go. It is back somewhere in the building.', '手の中で火が燃え上がり、彼女は離れた。蝋燭は、また小屋のどこかへ。'), 5); break; } say(e.type === 'burn' ? `${mine ? 'You burn' : who + ' burns'} an ofuda. A new one waits elsewhere.` : 'An ofuda burns itself to ash and she lets go. A new one waits elsewhere.', 5); scare = 0; break;
     case 'banished': glitchT = .5; break;
     case 'vanish': glitchT = .35; break;
     case 'hunt': if (mine) { sound.sting(.8); sound.scream(at, .7); shake = 1; say('She has seen you.', 3); } else sound.scream(at, .6); break;
     case 'stalk': if (mine) sound.clap(at, 1, .5); break;
     case 'lostTrail': if (mine) say('She forgets you, for now.'); break;
-    case 'bell': sound.bell(.7); say('A temple bell, though the temple burned years ago.', 5); break;
+    case 'bell': sound.bell(.7); if (world.ch === 3) { say(both('A drum behind the stage. The performance has begun.', '舞台裏で太鼓が鳴る。幕が開いた。'), 5); break; } say('A temple bell, though the temple burned years ago.', 5); break;
     case 'beto': if (mine) { beto = { t: 0, step: .4, back: 3.4, pass: 0 }; if (!store.get('beto', 0)) { say('Clogs, walking behind you.', 4); store.set('beto', 1); } } break;
     case 'betoLook': if (mine) { beto = null; sound.sting(.6); glitchT = .6; say('Nobody is there. You should not have looked.'); } break;
     case 'betoPass': if (mine && beto) { beto.pass = 1; say('The footsteps go around you, and on.'); } break;
@@ -291,7 +296,7 @@ function tickHidden(dt) {
 }
 
 // ---------- being taken ----------
-const openAt = (x, z) => canStand(tileAt(x, z), !!snap?.open), DEATH2 = { caught: ['沈', 'Taken under the floor', 'The house has kept everyone she ever pulled down.'], dread: ['狂', 'You looked too long', 'Your mind went out before your lantern did.'], pulled: ['沈', 'Pulled from your hiding place', 'She heard you. Or she always knew.'], bled: ['絶', 'Nobody came in time', 'The water closed over the lantern.'] }, DEATH = { caught: ['溺', 'Dragged into the canal', 'She drowned, so you drown.'], dread: ['狂', 'You looked too long', 'Your mind went out before your lantern did.'], pulled: ['溺', 'Pulled from your hiding place', 'She heard you. Or she always knew.'], bled: ['絶', 'Nobody came in time', 'The curse ran down like a candle.'] };
+const openAt = (x, z) => canStand(tileAt(x, z), !!snap?.open), DEATH2 = { caught: ['沈', 'Taken under the floor', 'The house has kept everyone she ever pulled down.'], dread: ['狂', 'You looked too long', 'Your mind went out before your lantern did.'], pulled: ['沈', 'Pulled from your hiding place', 'She heard you. Or she always knew.'], bled: ['絶', 'Nobody came in time', 'The water closed over the lantern.'] }, DEATH3 = { caught: ['幕', both('Taken into the scene', '芝居の中へ'), both('Tomorrow night somebody will play you.', '明日の晩は、誰かがあなたを演じる。')], dread: ['狂', both('You looked too long', '見つめすぎた'), both('The house applauded.', '客席から、拍手が起きた。')], pulled: ['幕', both('Pulled from your hiding place', '隠れ場所から引き出された'), both('She heard you. Or she always knew.', '聞こえていたのか。それとも、初めから知っていたのか。')], bled: ['絶', both('Nobody came in time', '間に合わなかった'), both('They lowered the curtain over you.', 'あなたの上に、幕が下りた。')] }, DEATH = { caught: ['溺', 'Dragged into the canal', 'She drowned, so you drown.'], dread: ['狂', 'You looked too long', 'Your mind went out before your lantern did.'], pulled: ['溺', 'Pulled from your hiding place', 'She heard you. Or she always knew.'], bled: ['絶', 'Nobody came in time', 'The curse ran down like a candle.'] };
 function makeDrop() { const o = new THREE.Group(), roll = new THREE.Group(); o.add(roll); const L = makeChochin('御用', { scale: .95 }); L.rotation.z = Math.PI / 2; L.position.x = -.256; roll.add(L); L.traverse(q => { q.castShadow = false; }); const D = new Dropped(o, scene, openAt, .115); D.L = L; return D; }
 const shine = (D, k) => setFlame(D.L, k), WOOD = true;
 /** One event from the server; the victim, and everyone within sight of it, each play their side of the same three and a bit seconds. */
@@ -319,7 +324,7 @@ function endCine() {
   me.yaw = near ? Math.atan2(-(near.x - me.x), -(near.z - me.z)) : cine.yaw; me.pitch = 0; me.fall = 1; me.lantern = true; quitCine(); post.fresh = true; if (ownEnd) return showDeath(lastWhy); fx.eye = .001; say('She let go. You cannot stand.', 4);
 }
 let lastWhy = 'caught';
-function showDeath(why) { const D = world.ch === 2 ? DEATH2 : DEATH, [ch, a, b] = D[why] || D.caught; document.fonts?.load('40px Brush', ch).then(() => brush($('deadK'), ch), () => brush($('deadK'), ch)); brush($('deadK'), ch); $('deadWhy').textContent = a; $('deadSub').textContent = b; const e = $('dead'); e.classList.remove('out'); e.hidden = false; deadT = 3.1; }
+function showDeath(why) { const D = world.ch === 3 ? DEATH3 : world.ch === 2 ? DEATH2 : DEATH, [ch, a, b] = D[why] || D.caught; document.fonts?.load('40px Brush', ch).then(() => brush($('deadK'), ch), () => brush($('deadK'), ch)); brush($('deadK'), ch); $('deadWhy').textContent = pick(a); $('deadSub').textContent = pick(b); const e = $('dead'); e.classList.remove('out'); e.hidden = false; deadT = 3.1; }
 /** Clocks for both sides, and any light left lying in the street. */
 function tickDeaths(dt, real) { // real: time as the server counts it. A slow or sleeping screen skips ahead in the scene and never falls behind the rescue
   if (cine && (mode === 'play' || !net?.solo)) { const was = cine.t; cine.t += real; if (was < .42 && cine.t >= .42) myDrop.drop(V2.set(me.x - Math.sin(me.yaw) * .4, me.y + 1.1, me.z - Math.cos(me.yaw) * .4), cine.ev.yaw, floorY(me.x, me.z)); if (cine.done) endCine(); }
@@ -337,7 +342,7 @@ let back = 'title';
 const rank = ranking(show, () => back);
 function show(id) { for (const s of $('menu').children) s.hidden = s.id !== id; $('menu').hidden = !id; if (id && !['rules', 'settings', 'fastest'].includes(id)) back = id; }
 function note(t, bad) { $('note').textContent = t; $('note').classList.toggle('bad', !!bad); }
-function say(t, s = 3.6) { const e = $('say'); if (!t) return; e.textContent = t; e.classList.add('on'); sayT = s; }
+function say(t, s = 3.6) { const e = $('say'); if (!t) return; e.textContent = pick(t); e.classList.add('on'); sayT = s; }
 function showFigure() { if (!ghost) return; me.yaw = .06; ghost.root.visible = true; }
 function toTitle() { tale.end(); tale.hush(); dropRelic(); relicI = -1; forgetDeaths(); net?.leave(); net = null; begun = null; gather(false); if (built) $('veil').hidden = true; mode = 'title'; for (const id of [...mates.keys()]) dropMate(id); $('hud').hidden = $('touch').hidden = true; input.setActive(false); document.body.classList.remove('play', 'over'); if (hands) hands.root.visible = false; Object.assign(me, { state: 'up', dread: 0, fall: 0 }); fx.eye = 1; scare = 0; if (location.search && !__STANDALONE__) history.replaceState(null, '', location.pathname); show('title'); showFigure(); note(''); changeOver(); }
 function toRoom() { forgetDeaths(); mode = 'title'; $('hud').hidden = $('touch').hidden = true; input.setActive(false); document.body.classList.remove('play', 'over'); if (hands) hands.root.visible = false; fx.eye = 1; scare = 0; Object.assign(me, { state: 'up', dread: 0, fall: 0 }); show('room'); showFigure(); }
@@ -376,20 +381,22 @@ function ui() {
 }
 function hud() {
   if (!snap) return; const s = $('seals'); if (!s.children.length) for (let i = 0; i < SEALS_NEEDED; i++) s.append(document.createElement('i')); [...s.children].forEach((e, i) => { e.className = i < snap.seals ? 'set' : i < snap.seals + snap.held ? 'held' : ''; });
-  const left = SEALS_NEEDED - snap.seals - snap.held; if (world.ch === 2) { $('goal').textContent = snap.open ? 'Cross the bridge, north' : left > 0 ? `${left} heirloom${left > 1 ? 's' : ''} still in the manor` : 'Burn them at the shrine, north'; [...$('fires').children].forEach((e, i) => { e.className = snap.ws ? 'sealed' : snap.br[i] > 0 ? snap.br[i] < 20 ? 'low' : 'on' : ''; }); } else $('goal').textContent = snap.open ? 'Leave through the torii' : left > 0 ? `${left} ofuda still hidden` : 'Carry them to the torii, north';
+  const left = SEALS_NEEDED - snap.seals - snap.held; if (world.ch === 3) $('goal').textContent = pick(snap.open ? both('Out by the street doors, north', '木戸から外へ、北') : left > 0 ? both(`${left} candle${left > 1 ? 's' : ''} still to find`, `あと${left}本の蝋燭を探す`) : both('Light them at the front of the stage', '舞台の前に、蝋燭をともす')); else if (world.ch === 2) { $('goal').textContent = snap.open ? 'Cross the bridge, north' : left > 0 ? `${left} heirloom${left > 1 ? 's' : ''} still in the manor` : 'Burn them at the shrine, north'; [...$('fires').children].forEach((e, i) => { e.className = snap.ws ? 'sealed' : snap.br[i] > 0 ? snap.br[i] < 20 ? 'low' : 'on' : ''; }); } else $('goal').textContent = snap.open ? 'Leave through the torii' : left > 0 ? `${left} ofuda still hidden` : 'Carry them to the torii, north';
   const u = $('mates'), key = snap.p.map(p => p.id + p.st + p.b * (p.st === 'down')).join(); if (u.dataset.k !== key) { u.dataset.k = key; u.textContent = ''; for (const p of snap.p) if (p.id !== net.id) { const li = document.createElement('li'); li.style.setProperty('--c', COLORS[p.s]); li.className = p.st; li.textContent = p.n + (p.st === 'down' ? `, fallen, ${p.b}s` : ''); u.append(li); } }
 }
 function context() { // what would E do right now?
   if (!snap || me.state !== 'up') return null; if (me.hide >= 0) return { t: 'Climb out', b: 'Get out' }; const fallen = snap.p.find(p => p.st === 'down' && !p.k && Math.hypot(p.x - me.x, p.z - me.z) < RULES.reach); if (fallen) return { t: `Hold to revive ${fallen.n}`, b: 'Revive', p: fallen.rv };
   if (relicO && Math.hypot(relicO.position.x - me.x, relicO.position.z - me.z) < 1.8) return { t: STORY[world.ch || 1].relic.take, b: 'Take' };
-  for (const i of snap.of) { const p = ofudaPose(i); if (Math.hypot(p.x - me.x, p.z - me.z) < RULES.reach) return { t: world.ch === 2 ? `Take her ${HEIRLOOMS[i % 4]}` : 'Take the ofuda', b: 'Take' }; }
+  for (const i of snap.of) { const p = ofudaPose(i); if (Math.hypot(p.x - me.x, p.z - me.z) < RULES.reach) return { t: world.ch === 3 ? pick(both('Take the candle', '蝋燭を取る')) : world.ch === 2 ? `Take her ${HEIRLOOMS[i % 4]}` : 'Take the ofuda', b: 'Take' }; }
   if (world.ch === 2) {
     const at = (o, r) => Math.hypot(o.x - me.x, o.z - me.z) < r; if (at(ALTAR, 2.2) && !snap.open) return snap.held ? { t: snap.held > 1 ? `Give ${snap.held} to the fire` : 'Give it to the fire', b: 'Burn' } : { t: `The fire wants ${SEALS_NEEDED - snap.seals} more`, b: 'Use', idle: 1 };
     const i = BRAZIERS.findIndex(b => at(b, 1.9)); if (i >= 0 && !snap.ws && snap.br[i] < 8) return me.lantern ? { t: 'Light the fire pot', b: 'Light' } : { t: 'Relight your lantern first', b: 'Use', idle: 1 };
     if (at(BELL, 2.2)) return snap.bl > 0 ? { t: `The bell is still humming, ${snap.bl}s`, b: 'Use', idle: 1 } : { t: !snap.ws && snap.br.every(v => v > 0) ? 'Ring the bell and seal the well' : 'Ring the temple bell', b: 'Ring' };
   }
+  if (world.ch === 3 && !snap.open && Math.hypot(ALTAR.x - me.x, ALTAR.z - me.z) < 2.3) return snap.held ? { t: pick(snap.held > 1 ? both(`Light ${snap.held} candles`, `蝋燭を${snap.held}本ともす`) : both('Light the candle', '蝋燭をともす')), b: 'Light' } : { t: pick(both(`${SEALS_NEEDED - snap.seals} more to light`, `あと${SEALS_NEEDED - snap.seals}本`)), b: 'Use', idle: 1 };
   if (world.ch === 1 && Math.abs(me.x - GATE_X) < 4 && me.z < GATE_Z + 3 && !snap.open) return snap.held ? { t: `Set ${snap.held} on the gate`, b: 'Seal' } : { t: `Sealed. ${SEALS_NEEDED - snap.seals} ofuda needed`, b: 'Use', idle: 1 };
   { const i = HIDES.findIndex(h => { const f = before(h, .45); return Math.hypot(f.x - me.x, f.z - me.z) < HIDE.reach; }); if (i >= 0) return snap.p.some(p => p.h === i) ? { t: 'Someone is inside', b: 'Use', idle: 1 } : { t: 'Hide in the ' + ({ closet: 'wardrobe', tub: 'tub', locker: 'locker' })[HIDES[i].kind], b: 'Hide' }; }
+  if (world.ch === 3 && snap.held && snap.g && Math.hypot(snap.g.x - me.x, snap.g.z - me.z) < RULES.wardRange) return { t: pick(both('Hold the flame up to her', '彼女に火をかざす')), b: 'Burn', hot: 1 };
   if (world.ch === 1 && snap.held && snap.g && Math.hypot(snap.g.x - me.x, snap.g.z - me.z) < RULES.wardRange) return { t: 'Burn an ofuda', b: 'Burn', hot: 1 }; return null;
 }
 
@@ -492,7 +499,7 @@ function step(dt, now, real = dt) {
   L.uCam.value.copy(cam.position); parts.dust.material.uniforms.uHand.value.copy(lamp.position).addScaledVector(V2.set(-Math.sin(cam.rotation.y), -.1, -Math.cos(cam.rotation.y)), 1.7);
 
   // -- doors, swaying things, gate
-  if (world.live) { tollT += dt; const y = world.live(dt, time, playing ? snap : null, tollT); mist.float(y); if (burstAt) { burstAt.t += dt; world.burst(burstAt, burstAt.yaw, burstAt.t); if (burstAt.t > 1.7) burstAt = null; } }
+  if (world.live) { tollT += dt; const y = world.live(dt, time, playing ? snap : null, tollT, playing ? me : null); if (y !== undefined) mist.float(y); if (burstAt) { burstAt.t += dt; world.burst(burstAt, burstAt.yaw, burstAt.t); if (burstAt.t > 1.7) burstAt = null; } }
   for (const d of world.doors) { const near = Math.hypot(d.x - me.x, d.z - me.z) < 1.9 || (g && Math.hypot(d.x - g.x, d.z - g.z) < 2.2) || mateNear(d); if (near && !d.want) { d.want = 1; if (playing) { sound.door({ x: d.x, y: 1, z: d.z }); if (Math.hypot(d.x - me.x, d.z - me.z) < 1.95) scares.door(d); } } d.open = slide(d, dt); d.a.position.x = -.5 - d.open * .97; d.b.position.x = .5 + d.open * .97; }
   for (const s of world.sway) s.o.rotation[s.ax] = Math.sin(time * s.sp + s.ph) * s.amp * (.6 + .4 * Math.sin(time * .23 + s.ph));
   if (playing) for (const q of world.gate.children) q.rotation.y = damp(q.rotation.y, snap?.open ? q.userData.s * 1.5 : 0, 1.2, dt);
@@ -506,9 +513,9 @@ function step(dt, now, real = dt) {
 
   if (playing) { // -- footsteps that are nobody's
     if (beto && mode === 'play') { beto.t += dt; if ((me.speed > .4 || beto.pass) && (beto.step -= dt) < 0) { beto.step = beto.pass ? .46 : .5; if (beto.pass) beto.back -= .75; const b = beto.back, s = b > 0 ? .5 : .6, x = me.x + Math.sin(me.yaw) * b + Math.cos(me.yaw) * s, z = me.z + Math.cos(me.yaw) * b - Math.sin(me.yaw) * s; sound.step({ x, y: .1, z }, x, z, false); if (b < -7) beto = null; } }
-    let canal = 0; for (const [ox, oz] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) if ((world.ch === 2 ? '~,b' : '~=').includes(tileAt(me.x + ox, me.z + oz))) canal = 1; sound.update(dt, { x: cam.position.x, y: cam.position.y, z: cam.position.z, yaw: cam.rotation.y, dread: fx.dread, ghost: g, nearCanal: canal, indoor: sound.indoorAt(me.x, me.z) });
+    let canal = 0; for (const [ox, oz] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) if ((world.ch === 3 ? '' : world.ch === 2 ? '~,b' : '~=').includes(tileAt(me.x + ox, me.z + oz))) canal = 1; sound.update(dt, { x: cam.position.x, y: cam.position.y, z: cam.position.z, yaw: cam.rotation.y, dread: fx.dread, ghost: g, nearCanal: canal, indoor: sound.indoorAt(me.x, me.z) });
     if (mode === 'play') drawHud(dt);
-  } else if (sound.ctx) sound.update(dt, { x: 24, y: 1, z: 34, yaw: 0, dread: 0, ghost: null, nearCanal: 1, indoor: false });
+  } else if (sound.ctx) sound.update(dt, { x: 24, y: 1, z: 34, yaw: 0, dread: 0, ghost: null, nearCanal: world?.ch === 3 ? 0 : 1, indoor: false });
 }
 const put = (e, v) => { if (e.textContent !== v) e.textContent = v; };
 let ctxT = 0, ctx = null;
