@@ -91,9 +91,9 @@ for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
 const wall = ([cx, cz, dx, dz]) => ({ ...at(cx, cz, dx * .33, dz * .33), ry: Math.atan2(-dx, -dz) });
 const HIDDEN = [
   [[8, 3, -1, 0], [10, 3, 0, -1], [12, 5, 1, 0], [15, 3, 0, -1], [19, 4, 1, 0], [16, 5, 0, 1], [8, 5, 0, 1]].map(wall), // the great hall
-  [[4, 10, -1, 0], [5, 12, 0, 1], [4, 12, -1, 0], [25, 10, 1, 0], [24, 12, 0, 1], [25, 12, 1, 0]].map(wall), // the armoury, or the store where the plates were kept
+  [[4, 10, -1, 0], [5, 12, 0, 1], [4, 12, -1, 0], [25, 10, 1, 0], [23, 10, 0, -1], [25, 12, 1, 0]].map(wall), // the armoury, or the store where the plates were kept
   [{ ...at(14, 11), ry: .6 }, { ...at(8, 17), ry: 2 }, { ...at(5, 20), ry: 4 }, { ...at(22, 3), ry: 1 }, { ...at(5, 4), ry: 2.2 }, { ...at(23, 18), ry: 1.2 }, { ...at(9, 27), ry: 5 }], // thrown away in the open
-  [[4, 22, 0, -1], [4, 24, 0, 1], [7, 24, 0, 1], [25, 22, 1, 0], [22, 24, 0, 1], [24, 24, 0, 1]].map(wall), // the kitchen, or the room where the maids slept
+  [[5, 22, 0, -1], [4, 24, 0, 1], [7, 24, 0, 1], [25, 22, 1, 0], [22, 24, 0, 1], [24, 24, 0, 1]].map(wall), // the kitchen, or the room where the maids slept
 ];
 const FLARES = [[4, 7, -1, 0], [23, 7, 1, 0], [9, 13, -1, 0], [18, 9, 0, -1], [21, 16, 1, 0], [10, 21, -1, 0], [18, 27, 1, 0], [12, 29, -1, 0], [3, 14, -1, 0]].map(([a, b, dx, dz]) => ({ ...at(a, b, dx * .3, dz * .3), ry: a }));
 /** Every place, in one list. set: 0 to 3 the pieces, 5 flares. */
