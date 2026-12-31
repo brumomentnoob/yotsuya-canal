@@ -1,0 +1,23 @@
+# One small service and one database, shared by all six games.
+databases:
+  - name: haunted-japan-ranking-db
+    plan: free
+    region: singapore
+    ipAllowList: [] # nothing outside Render can reach it
+services:
+  - type: web
+    name: haunted-japan-ranking
+    branch: haunted-ranking
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/index.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: DATABASE_URL
+        fromDatabase: { name: haunted-japan-ranking-db, property: connectionString }
+      - key: GOOGLE_CLIENT_ID # not a secret; it is printed in every page that has a Google button
+        sync: false

@@ -1,0 +1,6 @@
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;background:#0b101c radial-gradient(ellipse 90% 60% at 50% 0,#1a2338,#0b101c 70%) no-repeat;color:#e6dcc6;font:500 17px/1.6 "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",Georgia,serif;-webkit-text-size-adjust:100%}
+a{color:#ffb08f}main{width:min(760px,100%);margin:0 auto;padding:calc(28px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left))}
+h1,h2{font-weight:600;line-height:1.25;letter-spacing:.02em}h2{font-size:30px}h1{font-size:28px;margin:0 0 10px}:lang(ja){letter-spacing:.02em}.card{max-width:460px;display:grid;gap:14px;align-content:center;min-height:100dvh}.card p{margin:0}.card .small{font-size:15px;opacity:.8}#g{min-height:48px}#msg{color:#ff9d84}#msg:empty{display:none}
+.quiet{justify-self:start;min-height:44px;padding:8px 0;background:none;border:0;color:inherit;font:inherit;font-size:16px;text-decoration:underline;text-underline-offset:4px;cursor:pointer}.doc h2{font-size:21px;margin:26px 0 6px}.doc p,.doc ul{margin:6px 0}.doc section+section{margin-top:44px;padding-top:24px;border-top:1px solid #d9cfb833}
+#home{display:inline-block;margin-bottom:22px;padding:8px 0}#board .hj-list{max-height:none}
