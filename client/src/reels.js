@@ -1,4 +1,5 @@
 // The river, and who is on the road; a woman who has sat by a fire for sixteen years; who answered her; and you, wading ashore.
+import { reelTwo } from './tworeel.js';
 import * as THREE from 'three';
 import { key, cutTo } from './cutscene.js';
 import { clamp, sm, white, variants } from './setkit.js';
@@ -30,4 +31,4 @@ function called({ world, from: F, lamp, sfx }) {
     done() { W.film(null); W.turnHead(0); },
   };
 }
-export const REELS = { 1: called }, samples = () => { const w = variants(), g = white(new THREE.BoxGeometry(.01, .01, .01)); return [...w, new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }), 1)]; };
+export const REELS = { 1: called, 2: reelTwo }, samples = () => { const w = variants(), g = white(new THREE.BoxGeometry(.01, .01, .01)); return [...w, new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }), 1)]; };

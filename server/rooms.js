@@ -1,8 +1,9 @@
 // Lobby, rooms and the authoritative loop.
-import { Sim } from '../shared/sim.js';
+import { makeSim } from '../shared/games.js';
 import { INTRO } from '../shared/tale.js';
 import { finished } from './runs.js';
 
+const which = n => n === 2 ? 2 : 1; // the chapter a room plays
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX = 4, HZ = 20, MAX_ROOMS = 150;
 const clean = s => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14) || 'Pilgrim';
 
@@ -19,7 +20,7 @@ export function attachRooms(io) {
     for (const e of r.sim.drain()) (e.type === 'correct' || e.type === 'tell') ? io.to(e.id).emit('ev', e) : io.to(r.code).emit('ev', e);
   };
   function begin(r) {
-    r.sim = new Sim({ intro: INTRO, last: r.laid }); r.laid = r.sim.laid; // never the same places twice running
+    r.sim = makeSim({ chapter: r.ch, intro: INTRO, last: r.laid }); r.laid = r.sim.laid; // never the same places twice running
     for (const [id, m] of r.members) r.sim.addPlayer(id, m.name, m.slot);
     io.to(r.code).emit('begin', r.sim.snapshot());
     clearInterval(r.loop);
@@ -46,7 +47,7 @@ export function attachRooms(io) {
       room = r; socket.join(r.code);
       if (r.sim?.phase === 'play') { r.sim.addPlayer(socket.id, name, slot); }
       lobby(r);
-      return { ok: true, code: r.code, id: socket.id, playing: r.sim?.phase === 'play' ? r.sim.snapshot() : null };
+      return { ok: true, code: r.code, ch: r.ch, id: socket.id, playing: r.sim?.phase === 'play' ? r.sim.snapshot() : null };
     };
     const leave = () => {
       const r = room; if (!r) return; room = null;
@@ -61,7 +62,7 @@ export function attachRooms(io) {
       const reply = typeof a === 'function' ? a : typeof ack === 'function' ? ack : () => {};
       fn(typeof a === 'object' && a ? a : {}, reply);
     });
-    on('create', (m, ack) => { if (rooms.size >= MAX_ROOMS) return ack({ ok: false, error: 'Every room is taken. Try again in a few minutes.' }); leave(); const code = newCode(), r = { code, host: socket.id, members: new Map(), sim: null, loop: null }; rooms.set(code, r); ack(enter(r, m.name)); });
+    on('create', (m, ack) => { if (rooms.size >= MAX_ROOMS) return ack({ ok: false, error: 'Every room is taken. Try again in a few minutes.' }); leave(); const code = newCode(), r = { code, ch: which(m.chapter), host: socket.id, members: new Map(), sim: null, loop: null }; rooms.set(code, r); ack(enter(r, m.name)); });
     on('join', (m, ack) => {
       const r = rooms.get(String(m.code ?? '').toUpperCase());
       if (!r) return ack({ ok: false, error: 'No room has that code.' });
@@ -70,8 +71,8 @@ export function attachRooms(io) {
       leave(); ack(enter(r, m.name));
     });
     on('quick', (m, ack) => { // fall in with whoever is already out there, or start walking and let others find you
-      leave(); let r = [...rooms.values()].filter(q => q.open && q.members.size < MAX && q.sim?.phase === 'play').sort((a, b) => b.members.size - a.members.size)[0]; if (r) return ack(enter(r));
-      if (rooms.size >= MAX_ROOMS) return ack({ ok: false, error: 'Every room is taken. Try again in a few minutes.' }); const code = newCode(); r = { code, open: true, host: socket.id, members: new Map(), sim: null, loop: null }; rooms.set(code, r); const a = enter(r); begin(r); ack({ ...a, playing: r.sim.snapshot() });
+      leave(); let r = [...rooms.values()].filter(q => q.open && q.ch === which(m.chapter) && q.members.size < MAX && q.sim?.phase === 'play').sort((a, b) => b.members.size - a.members.size)[0]; if (r) return ack(enter(r));
+      if (rooms.size >= MAX_ROOMS) return ack({ ok: false, error: 'Every room is taken. Try again in a few minutes.' }); const code = newCode(); r = { code, ch: which(m.chapter), open: true, host: socket.id, members: new Map(), sim: null, loop: null }; rooms.set(code, r); const a = enter(r); begin(r); ack({ ...a, playing: r.sim.snapshot() });
     });
     on('count', (_, ack) => ack({ ok: true, n: [...rooms.values()].reduce((n, r) => n + r.members.size, 0) }));
     on('start', () => { if (room && room.host === socket.id && room.sim?.phase !== 'play') { begin(room); lobby(room); } });

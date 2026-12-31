@@ -1,5 +1,7 @@
 // What happened here, in the order you are likely to find it out. An original story. The custom is real: at the eighty-eight temples of Shikoku some people walk the round backwards.
 import { SPOTS, floorY } from './map.js';
+import { STORY2 } from './text2.js';
+import { live } from './say.js';
 export const relicPlaces = () => SPOTS.map(s => ({ x: s.x, z: s.z, y: s.y ?? floorY(s.x, s.z) + .02, ry: (s.ry || 0) + .6 }));
 export const PARTS = ['the slip for Awakening', 'the slip for Discipline', 'the slip for Enlightenment', 'the slip for Nirvana'];
 export const STORY = {
@@ -17,3 +19,4 @@ export const STORY = {
     ends: { true: ['The river', 'You stand in the water and do not turn round. Small wet footsteps go past you, facing the right way now. Downstream, a bell rings once, and somebody says thank you.', 'Taken home'], cursed: ['The river', 'She goes into the water, and it closes. But on the road home there is one more set of footprints than there should be, and the heels are in front.', 'Still walking'], lost: ['Nobody came down to the river', 'In the morning there are new pilgrims on the road, all in white. From a distance they seem to be coming towards you.', 'Still walking'] },
   },
 };
+STORY[2] = live(STORY2);
