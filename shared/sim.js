@@ -62,7 +62,8 @@ export class Sim {
     f.hitT += DT; if (f.safe > 0) f.safe -= DT; if (f.tough > 0) f.tough -= DT; if (f.weak > 0) f.weak -= DT; if (f.hitT > 1.6) f.hits = 0;
     if (f.s < S.DOWN && f.s !== S.STUN && f.hitT > 2.6 && f.po < f.mpo) f.po = Math.min(f.mpo, f.po + f.mpo * .28 * DT);
     if (f.bleed > 0) { f.bleed -= DT; if (this.k % 15 === 0) this.wound(f, 9, this.f.get(f.bleedBy), 'bleed'); }
-    if (f.s === S.DOWN) { f.out -= DT; if (f.out <= 0) this.die(f, null); }
+    if (f.s === S.DOWN) { f.out -= DT; if (!this.M.arena && this.k % 15 === 0 && f.out > 2.5 && ![...this.f.values()].some(q => q !== f && q.team === f.team && KINDS[q.k].play && q.s < S.DOWN && dist(q, f) < 90)) f.out = 2.5; // nobody is coming
+      if (f.out <= 0) this.die(f, null); }
     if (f.human && f.s < S.DOWN && f.calm > 7 && !this.M.arena && f.hp < f.mhp && this.k % 6 === 0) { f.hp = Math.min(f.mhp, f.hp + f.mhp * .012); }
     if (f.aura > 0) { f.aura -= DT; if (this.k % 9 === 0) for (const t of this.near(f, 5.2)) { t.slow = Math.max(t.slow, .5); t.st = Math.max(0, t.st - 6); this.wear(f, t, 5); this.wound(t, 8, f, 'curse'); f.hp = Math.min(f.mhp, f.hp + 8); } }
   }
