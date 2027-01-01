@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tokyo Yokai War 東京怪異戦</title>
+<meta name="description" content="Fight as Kuchisake-onna, Oiwa, the axe man of Sugisawa or an exorcist across four kilometres of Tokyo at night. Open city, boss raids and player arenas, in the browser on PC and phone.">
+<meta property="og:title" content="Tokyo Yokai War 東京怪異戦">
+<meta property="og:description" content="Yokai against yokai across Tokyo at night. Free in your browser, PC and phone.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://tokyo-yokai-war.onrender.com">
+<meta property="og:image" content="https://tokyo-yokai-war.onrender.com/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0d14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0d14'/%3E%3Cpath d='M5 9q11 4 22 0M7 14h18M10 11v15M22 11v15' stroke='%23e0381f' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./src/style.css">
+<script type="module" src="./src/main.js"></script>
+</head>
+<body class="boot">
+<canvas id="view" aria-label="Game view"></canvas>
+<div id="nums" aria-hidden="true"></div>
+<div id="tags" aria-hidden="true"></div>
+
+<div id="hud" hidden>
+  <div id="corner"><canvas id="mini" width="300" height="300"></canvas><p id="here"></p><ul id="mates"></ul></div>
+  <div id="boss" hidden><p></p><div class="bar hp"><b></b><i></i></div><div class="bar po"><i></i></div></div>
+  <div id="score" hidden></div>
+  <div id="banner" role="status"><p></p><small></small></div>
+  <div id="call" role="status"></div>
+  <div id="feed"></div>
+  <div id="cross"></div>
+  <div id="lockon" hidden></div>
+  <div id="prompt" hidden><kbd>E</kbd><span></span><i></i></div>
+  <div id="mine"><p id="meName"></p><div class="bar hp"><u></u><i></i><em></em></div><div class="bar po"><i></i></div><div class="bar st"><i></i></div></div>
+  <div id="skills"><div data-k="H"><kbd></kbd><span></span><i></i></div><div data-k="Q"><kbd>Q</kbd><span></span><i></i></div><div data-k="E"><kbd>E</kbd><span></span><i></i></div><div data-k="F"><kbd>F</kbd><span></span><i></i></div></div>
+  <div id="fallen" hidden><p></p><div class="bar"><i></i></div></div>
+</div>
+
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <button id="tM" aria-label="Menu">≡</button><button id="tP" aria-label="Map">地図</button>
+  <div id="pad">
+    <button id="tL"><b>攻</b><small></small></button><button id="tH"><b>受</b><small></small><i></i></button><button id="tD"><b>避</b><small></small></button>
+    <button id="tQ"><b>一</b><small></small><i></i></button><button id="tF"><b>二</b><small></small><i></i></button><button id="tE"><b>三</b><small></small><i></i></button><button id="tT"><b>狙</b></button>
+  </div>
+</div>
+
+<div id="bigmap" hidden><div><header><h2 data-s="map"></h2><p id="mapLeft"></p><button id="mapX" data-s="back"></button></header><canvas id="atlas" width="1000" height="1000"></canvas><p data-s="mapT"></p></div></div>
+
+<div id="veil" role="status"><div><p class="jp" lang="ja">東京怪異戦</p><span id="veilT">Turning on the lights</span><i><b id="veilB"></b></i></div></div>
+
+<main id="menu" hidden>
+  <section id="title">
+    <header><p class="jp" lang="ja" aria-hidden="true">東京怪異戦</p><h1 data-s="title"></h1><p class="lede" data-s="lede"></p><button id="lang"></button></header>
+    <h3 data-s="who"></h3><div id="cast" role="group"></div><div id="role"><p></p><ul></ul></div>
+    <div id="modes" role="group"><button data-m="explore"><b data-s="explore"></b><small data-s="exploreT"></small></button><button data-m="raid"><b data-s="raid"></b><small data-s="raidT"></small></button><button data-m="arena"><b data-s="arena"></b><small data-s="arenaT"></small></button></div>
+    <div id="sub"></div>
+    <div class="go"><button id="solo" class="primary" data-s="solo"></button><button id="quick" data-s="anyone"></button><button id="create" data-s="friends"></button></div>
+    <form id="joinF"><input id="name" maxlength="14" autocomplete="off" spellcheck="false"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false"><button data-s="join"></button></form>
+    <p id="note" role="status"></p>
+    <nav><button data-open="help" data-s="help"></button><button data-open="settings" data-s="settings"></button></nav>
+    <p class="warn" data-s="warn"></p>
+    <nav class="others"><p data-s="others"></p><a href="https://haunted-japan-map.onrender.com" target="_blank" rel="noopener" data-s="map2"></a><a href="https://yotsuya-canal.onrender.com" target="_blank" rel="noopener">四谷堀 Yotsuya Canal</a><a href="https://am-i-pretty.onrender.com" target="_blank" rel="noopener">口裂け女 Am I Pretty?</a><a href="https://sugisawa-village.onrender.com" target="_blank" rel="noopener">杉澤村 Sugisawa Village</a></nav>
+  </section>
+  <section id="room" hidden><h2><span data-s="room"></span> <b id="rcode"></b></h2><p id="rmode"></p><div class="share"><img id="qr" alt="QR" hidden><div><p data-s="share"></p><p id="link"></p><button id="copy" data-s="copy"></button></div></div><ul id="party"></ul><div id="rset"></div><button id="begin" class="primary" data-s="start"></button><p id="rwait"></p><button id="rleave" data-s="leave"></button></section>
+  <section id="help" hidden><h2 data-s="help"></h2><div id="helpT"></div><button data-back data-s="back"></button></section>
+  <section id="settings" hidden><h2 data-s="settings"></h2>
+    <label><span data-s="gfx"></span><select id="sQ"><option value="auto" data-s="auto"></option><option value="high" data-s="high"></option><option value="mobile" data-s="mobile"></option></select></label>
+    <label><span data-s="bright"></span><input id="sB" type="range" min="1.2" max="3.4" step=".1"></label><label><span data-s="look"></span><input id="sL" type="range" min=".3" max="2.5" step=".1"></label><label><span data-s="vol"></span><input id="sV" type="range" min="0" max="1" step=".05"></label>
+    <label class="check"><input id="sA" type="checkbox"><span data-s="assist"></span></label><label class="check"><input id="sC" type="checkbox"><span data-s="calm"></span></label><button data-back data-s="back"></button></section>
+  <section id="pause" hidden><h2 data-s="paused"></h2><button id="resume" class="primary" data-s="resume"></button><div id="swap"></div><nav><button data-open="help" data-s="help"></button><button data-open="settings" data-s="settings"></button></nav><button id="quit" data-s="quit"></button></section>
+  <section id="end" hidden><h2 id="endT"></h2><p id="endP"></p><table id="endL"></table><button id="again" class="primary" data-s="again"></button><p id="endW"></p><button id="home" data-s="home"></button></section>
+  <section id="fail" hidden><h2>!</h2><p data-s="noGL"></p><p id="failD"></p></section>
+</main>
+</body>
+</html>
