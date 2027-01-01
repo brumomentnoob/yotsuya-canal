@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Haunted Japan Map</title>
-<meta name="claude:search" content="An atmospheric night map of Japan that launches seven browser horror games. Tap a glowing pin to open a case file with the legend, players, chapters and one survival rule, then play or copy the link. Dark woodblock look with mist, wind and temple bells. A game hub, launcher or landing page.">
+<meta name="claude:search" content="An atmospheric night map of Japan that launches eight browser horror games. Tap a glowing pin to open a case file with the legend, players, chapters and one survival rule, then play or copy the link. Dark woodblock look with mist, wind and temple bells. A game hub, launcher or landing page.">
 <meta name="description" content="Three Japanese ghost stories you can play in the browser with friends. Pick a place on the map.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b101c">
@@ -186,6 +186,15 @@ const LOCATIONS = [
     synopsis: 'The eighty-eight temples of Shikoku are walked in order. A mother walked them backwards sixteen times, to call back her drowned daughter. Shino has come home, with her face the wrong way round. In Japanese and English.',
     rule: 'When the dead go by, walk backwards.',
     url: 'https://sakauchi-pilgrimage.onrender.com',
+  },
+  {
+    id: 'tokyo', jp: '東京怪異戦', yomi: 'とうきょうかいいせん', en: 'Tokyo Yokai War',
+    region: 'All of Tokyo 東京', lat: 35.60, lon: 140.02, pref: 13, tag: [96, 118],
+    kind: 'urban', legend: 'The legends of this map, fighting each other',
+    players: '1–8, together or against each other', devices: 'PC and mobile', chapters: ['Open city', 'Raid: waves and bosses', 'Arena: 1 v 1, free for all, squads'],
+    synopsis: 'After the last train the stories come down into the streets. Be Kuchisake-onna, Oiwa, the axe man of Sugisawa or the exorcist, across four kilometres of Tokyo in the rain. In Japanese and English.',
+    rule: 'A red mark on the ground is where you should not be.',
+    url: 'https://tokyo-yokai-war.onrender.com',
   },
 ];
 const FILTERS = [['all', 'All'], ['kaidan', 'Classic Kaidan'], ['urban', 'Urban Legend'], ['locked', 'Locked']].filter(([k]) => k !== 'locked' || LOCATIONS.some(p => p.locked));
